@@ -29,11 +29,7 @@ export function ContactModal({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
   });
 
   useEffect(() => {
-    if (!isOpen) {
-      setSubmitted(false);
-      setErrors({});
-      return;
-    }
+    if (!isOpen) return;
 
     const overlay = overlayRef.current;
     const modal = modalRef.current;
@@ -48,10 +44,16 @@ export function ContactModal({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
   }, [isOpen]);
 
   const handleClose = () => {
+    const finishClose = () => {
+      setSubmitted(false);
+      setErrors({});
+      closeModal();
+    };
+
     const overlay = overlayRef.current;
     const modal = modalRef.current;
     if (!overlay || !modal) {
-      closeModal();
+      finishClose();
       return;
     }
 
@@ -60,7 +62,7 @@ export function ContactModal({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
       opacity: 0,
       duration: 0.3,
       delay: 0.1,
-      onComplete: closeModal,
+      onComplete: finishClose,
     });
   };
 

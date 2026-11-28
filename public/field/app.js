@@ -7,10 +7,9 @@ const SETTINGS_CSV_URL =
 
 const DEFAULT_REPS = [
   { id: 'aljabri', name: 'الجابري', region: 'خميس مشيط وأبها', city: 'خميس مشيط', phone: '966564779087', role: 'مندوب عسير', isManager: false, defaultDistrict: 'خميس مشيط - وسط المدينة', useEasternBase: false },
-  { id: 'omar', name: 'عمر', region: 'الخبر والشرقية', city: 'الخبر', phone: '966599297877', role: 'مندوب الشرقية', isManager: false, defaultDistrict: 'الخبر - العزيزية', useEasternBase: true },
-  { id: 'busultan', name: 'بو سلطان', region: 'الخبر والشرقية', city: 'الخبر', phone: '966548008247', role: 'مندوب الشرقية', isManager: false, defaultDistrict: 'الخبر - العليا', useEasternBase: true },
+  { id: 'omar', name: 'عمر', region: 'الخبر والشرقية', city: 'الخبر', phone: '966548008247', role: 'مندوب الشرقية', isManager: false, defaultDistrict: 'الخبر - العزيزية', useEasternBase: true },
+  { id: 'busultan', name: 'بو سلطان', region: 'الخبر والشرقية', city: 'الخبر', phone: '966542966582', role: 'مندوب الشرقية', isManager: false, defaultDistrict: 'الخبر - العليا', useEasternBase: true },
   { id: 'buamer', name: 'بو عامر', region: 'الخبر والشرقية', city: 'الخبر', phone: '966546101912', role: 'مندوب الشرقية', isManager: false, defaultDistrict: 'الخبر - العقربية', useEasternBase: true },
-  { id: 'buabdullah', name: 'بو عبدالله', region: 'الخبر والشرقية', city: 'الخبر', phone: '966542966582', role: 'مندوب الشرقية', isManager: false, defaultDistrict: 'الخبر - الراكة', useEasternBase: true },
   { id: 'bumohamed', name: 'بو محمد (الإدارة)', region: 'جميع المناطق', city: 'الخبر', phone: '966546602454', role: 'إدارة المبيعات', isManager: true, defaultDistrict: 'الخبر - العزيزية', useEasternBase: true }
 ];
 

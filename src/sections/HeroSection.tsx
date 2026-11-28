@@ -17,42 +17,11 @@ export function HeroSection({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
 
     const tl = gsap.timeline({ defaults: { ease: 'power3.out' } });
 
-    tl.fromTo(
-      content.querySelector('.pre-title'),
-      { y: 50, opacity: 0 },
-      { y: 0, opacity: 1, duration: 1 },
-      0.2
-    )
-      .fromTo(
-        content.querySelector('.main-heading'),
-        { y: 50, opacity: 0 },
-        { y: 0, opacity: 1, duration: 1 },
-        0.4
-      )
-      .fromTo(
-        content.querySelector('.sub-heading'),
-        { y: 50, opacity: 0 },
-        { y: 0, opacity: 1, duration: 1 },
-        0.6
-      )
-      .fromTo(
-        content.querySelectorAll('.benefit-item'),
-        { y: 30, opacity: 0 },
-        { y: 0, opacity: 1, duration: 0.7, stagger: 0.1 },
-        0.8
-      )
-      .fromTo(
-        content.querySelectorAll('.cta-btn'),
-        { y: 30, opacity: 0 },
-        { y: 0, opacity: 1, duration: 0.7, stagger: 0.1 },
-        1.0
-      )
-      .fromTo(
-        content.querySelector('.scroll-indicator'),
-        { opacity: 0 },
-        { opacity: 1, duration: 0.5 },
-        1.5
-      );
+    tl.from(content.querySelector('.pre-title'), { y: 16, duration: 0.5 }, 0)
+      .from(content.querySelector('.main-heading'), { y: 20, duration: 0.6 }, 0.08)
+      .from(content.querySelector('.sub-heading'), { y: 16, duration: 0.6 }, 0.16)
+      .from(content.querySelectorAll('.benefit-item'), { y: 12, duration: 0.45, stagger: 0.06 }, 0.22)
+      .from(content.querySelectorAll('.cta-btn'), { y: 12, duration: 0.45, stagger: 0.06 }, 0.28);
 
     return () => {
       tl.kill();
@@ -109,26 +78,26 @@ export function HeroSection({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
       >
         <div className={`max-w-[680px] ${lang === 'en' ? 'ml-0 mr-auto' : 'mr-0 ml-auto'}`} dir={lang === 'en' ? 'ltr' : 'rtl'}>
           {/* Pre-title */}
-          <div className="pre-title mb-6 opacity-0">
+          <div className="pre-title mb-6">
             <span className="inline-block text-caption tracking-wider text-secondary-warm bg-secondary-warm/15 px-4 py-1.5 rounded-pill">
               {t.preTitle}
             </span>
           </div>
 
           {/* Main heading */}
-          <h1 className="main-heading text-display text-white mb-5 max-w-[600px] opacity-0">
+          <h1 className="main-heading text-display text-white mb-5 max-w-[600px]">
             {t.mainHeading}
           </h1>
 
           {/* Subheading */}
-          <p className="sub-heading text-subtitle text-white/80 mb-8 max-w-[540px] opacity-0">
+          <p className="sub-heading text-subtitle text-white/80 mb-8 max-w-[540px]">
             {t.subHeading}
           </p>
 
           {/* Benefits */}
           <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 mb-10">
-            {t.benefits.map((benefit: any, i: number) => (
-              <div key={i} className="benefit-item flex items-center gap-2 opacity-0">
+            {t.benefits.map((benefit: string, i: number) => (
+              <div key={i} className="benefit-item flex items-center gap-2">
                 <Check className="w-4 h-4 text-primary-accent flex-shrink-0" />
                 <span className="text-body text-white/85">{benefit}</span>
               </div>
@@ -138,14 +107,15 @@ export function HeroSection({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
           {/* CTA Buttons */}
           <div className="flex flex-col sm:flex-row gap-4">
             <button
+              type="button"
               onClick={openModal}
-              className="cta-btn btn-primary px-9 py-4 text-base opacity-0"
+              className="cta-btn btn-primary px-9 py-4 text-base"
             >
               {t.ctaQuote}
             </button>
             <a
               href={`${lang === 'en' ? '/en' : ''}${SITE_CONFIG.links.store}`}
-              className="cta-btn inline-flex items-center justify-center bg-transparent border-2 border-white/60 text-white font-semibold py-3.5 px-7 rounded-button transition-all duration-300 hover:bg-white hover:text-primary-dark opacity-0"
+              className="cta-btn inline-flex items-center justify-center bg-transparent border-2 border-white/60 text-white font-semibold py-3.5 px-7 rounded-button transition-all duration-300 hover:bg-white hover:text-primary-dark"
             >
               {t.ctaCatalog}
             </a>
@@ -154,7 +124,7 @@ export function HeroSection({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
       </div>
 
       {/* Scroll indicator */}
-      <div className="scroll-indicator absolute bottom-8 left-1/2 -translate-x-1/2 z-10 opacity-0">
+      <div className="scroll-indicator absolute bottom-8 left-1/2 -translate-x-1/2 z-10">
         <ChevronDown className="w-6 h-6 text-white/50 animate-bounce-gentle" />
       </div>
     </section>

@@ -1,26 +1,32 @@
 import { useState, useEffect } from "react";
 import { ChevronRight, MessageCircle, Box } from "lucide-react";
-import { Reviews } from "@/components/Reviews";
 import type { Product } from "@/components/ProductCard";
 import { SITE_CONFIG } from "@/config/site";
 import { useRepNumber } from "@/hooks/useRepNumber";
-
-declare global {
-  namespace JSX {
-    interface IntrinsicElements {
-      "model-viewer": any;
-    }
-  }
-}
+import { SITE_URL } from "@/utils/seo";
 
 export interface DetailedProduct extends Product {
-  rating: number;
-  reviews: any[];
+  rating?: number;
+  reviews?: unknown[];
 }
 
-export function ProductDetailsPage({ product, lang = "ar" }: { product: DetailedProduct, lang?: "ar" | "en" }) {
+function isValidImageUrl(url?: string): url is string {
+  if (!url) return false;
+  const trimmed = url.trim();
+  return trimmed.startsWith("http://") || trimmed.startsWith("https://") || trimmed.startsWith("/");
+}
+
+export function ProductDetailsPage({
+  product,
+  lang = "ar",
+  isCatalog2 = false,
+}: {
+  product: DetailedProduct;
+  lang?: "ar" | "en";
+  isCatalog2?: boolean;
+}) {
   const optionsToUse = lang === "en" && product.options_en ? product.options_en : product.options;
-  
+
   const [selectedOptions, setSelectedOptions] = useState<
     Record<string, string>
   >(() => {
@@ -33,56 +39,49 @@ export function ProductDetailsPage({ product, lang = "ar" }: { product: Detailed
     return initial;
   });
 
+  const [show3D, setShow3D] = useState(false);
+  const [activeImageIndex, setActiveImageIndex] = useState<number | null>(null);
+  const phoneNumber = useRepNumber();
+
   const handleOptionChange = (key: string, value: string) => {
     setSelectedOptions((prev) => {
       const newOptions = { ...prev, [key]: value };
-      
-      // Check for linked options
-      if (product.linked_options) {
-        // If the selected value triggers a linked option
-        if (product.linked_options[value]) {
-          const targetValue = product.linked_options[value];
-          // Find which option key has this target value
-          if (optionsToUse) {
-            Object.entries(optionsToUse).forEach(([optKey, optValues]) => {
-              if (optValues.includes(targetValue)) {
-                newOptions[optKey] = targetValue;
-              }
-            });
-          }
+
+      if (product.linked_options && product.linked_options[value]) {
+        const targetValue = product.linked_options[value];
+        if (optionsToUse) {
+          Object.entries(optionsToUse).forEach(([optKey, optValues]) => {
+            if (optValues.includes(targetValue)) {
+              newOptions[optKey] = targetValue;
+            }
+          });
         }
       }
-      
+
       return newOptions;
     });
-  };
-
-  const [show3D, setShow3D] = useState(false);
-  const [activeImageIndex, setActiveImageIndex] = useState<number | null>(null);
-
-  const [origin, setOrigin] = useState("");
-  const phoneNumber = useRepNumber();
-
-  // Load model-viewer only on client-side and set origin
-  useEffect(() => {
-    setOrigin(window.location.origin);
-    if (typeof window !== "undefined") {
-      import("@google/model-viewer").catch(console.error);
-    }
-  }, []);
-
-  // Reset view when options change
-  useEffect(() => {
     setActiveImageIndex(null);
     setShow3D(false);
-  }, [selectedOptions]);
+  };
+
+  // Lazy-load model-viewer script ONLY when a product actually has a 3D model and the user activates 3D view
+  useEffect(() => {
+    if (!show3D || !product.model_3d || typeof window === "undefined") return;
+    if (customElements.get("model-viewer")) return;
+    const existing = document.querySelector<HTMLScriptElement>('script[data-model-viewer]');
+    if (existing) return;
+    const script = document.createElement("script");
+    script.type = "module";
+    script.src = "https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js";
+    script.dataset.modelViewer = "true";
+    document.head.appendChild(script);
+  }, [show3D, product.model_3d]);
 
   const loadingText = lang === "en" ? "Loading product..." : "جاري تحميل المنتج...";
-  
-  if (!product)
-    return (
-      <div className="pt-32 text-center h-screen">{loadingText}</div>
-    );
+
+  if (!product) {
+    return <div className="pt-32 text-center h-screen">{loadingText}</div>;
+  }
 
   const baseName = lang === "en" && product.name_en ? product.name_en : product.name;
   const baseCategory = lang === "en" && product.category_en ? product.category_en : product.category;
@@ -105,13 +104,44 @@ export function ProductDetailsPage({ product, lang = "ar" }: { product: Detailed
   }
 
   const urlPrefix = lang === "en" ? "/en" : "";
+  const validAdditionalImages = (product.additional_images || []).filter(isValidImageUrl);
+
+  const getColorImage = (): string | undefined => {
+    if (product?.option_images) {
+      for (const [, selectedValue] of Object.entries(selectedOptions)) {
+        if (selectedValue) {
+          const matchKey = Object.keys(product.option_images).find(
+            (k) => k.toLowerCase() === selectedValue.toLowerCase()
+          );
+          if (matchKey && isValidImageUrl(product.option_images[matchKey])) {
+            return product.option_images[matchKey];
+          }
+        }
+      }
+    }
+
+    const colorKey = Object.keys(optionsToUse || {}).find(
+      (k) => k.toLowerCase() === "colors" || k === "اللون" || k === "color"
+    );
+    const validMain = isValidImageUrl(product.main_image) ? product.main_image : validAdditionalImages[0];
+    if (!colorKey) return validMain;
+
+    const selectedColor = selectedOptions[colorKey];
+    if (!selectedColor) return validMain;
+
+    const colorIndex = optionsToUse[colorKey].indexOf(selectedColor);
+    if (colorIndex === 0) return validMain;
+    if (colorIndex > 0 && validAdditionalImages.length >= colorIndex) {
+      return validAdditionalImages[colorIndex - 1];
+    }
+    return validMain;
+  };
 
   const buildWhatsAppLink = () => {
-    const productUrl = `${origin || "https://silvsquare.com"}${urlPrefix}/catalog/${product.id}`;
-
+    const productUrl = `${SITE_URL}${urlPrefix}/catalog/${encodeURIComponent(product.id)}`;
     const imageUrl = getColorImage();
 
-    const greeting = lang === "en" 
+    const greeting = lang === "en"
       ? "Hello, I would like to order:\n"
       : "السلام عليكم، أريد طلب:\n";
     const productLabel = lang === "en" ? "📦 Product:" : "📦 المنتج:";
@@ -125,85 +155,54 @@ export function ProductDetailsPage({ product, lang = "ar" }: { product: Detailed
     if (imageUrl) {
       msg += `${imageLabel} ${imageUrl}\n`;
     }
-    msg += `\n${detailsLabel}\n`;
-    Object.entries(selectedOptions).forEach(([key, value]) => {
-      msg += `- ${key}: ${value}\n`;
-    });
+    if (Object.keys(selectedOptions).length > 0) {
+      msg += `\n${detailsLabel}\n`;
+      Object.entries(selectedOptions).forEach(([key, value]) => {
+        msg += `- ${key}: ${value}\n`;
+      });
+    }
     const encodedMsg = encodeURIComponent(msg);
     return `https://wa.me/${phoneNumber}?text=${encodedMsg}`;
   };
 
   const getMarketingDescription = () => {
-    return lang === "en" 
+    return lang === "en"
       ? "Specially designed to meet the needs of restaurants and cafes. It professionally reflects your brand identity and features high quality that withstands intensive use, ensuring an excellent serving experience for your customers and raising their satisfaction level."
       : "مصمم خصيصاً لتلبية احتياجات المطاعم والكافيهات. يعكس هوية علامتك التجارية بشكل احترافي، ويتميز بجودة عالية تتحمل الاستخدام المكثف، مما يضمن تجربة تقديم ممتازة لعملائك ويرفع من مستوى رضاهم.";
   };
 
-  const getColorImage = () => {
-    // 1. Check explicitly mapped option images first
-    if (product?.option_images) {
-      for (const [, selectedValue] of Object.entries(selectedOptions)) {
-        if (selectedValue) {
-          const matchKey = Object.keys(product.option_images).find(k => k.toLowerCase() === selectedValue.toLowerCase());
-          if (matchKey) {
-            return product.option_images[matchKey];
-          }
-        }
-      }
-    }
-
-    // 2. Fallback to guessing by order for color-like keys (legacy support)
-    const colorKey = Object.keys(optionsToUse || {}).find(
-      (k) => k.toLowerCase() === "colors" || k === "اللون" || k === "color"
-    );
-    if (!product || !colorKey) return product?.main_image;
-
-    const selectedColor = selectedOptions[colorKey];
-    if (!selectedColor) return product.main_image;
-
-    const colorIndex = optionsToUse[colorKey].indexOf(selectedColor);
-    if (colorIndex === 0) return product.main_image;
-    if (
-      colorIndex > 0 &&
-      product.additional_images &&
-      product.additional_images.length >= colorIndex
-    ) {
-      return product.additional_images[colorIndex - 1];
-    }
-    return product.main_image;
-  };
-
   const displayImage =
-    activeImageIndex !== null &&
-    product.additional_images &&
-    product.additional_images.length > activeImageIndex
-      ? product.additional_images[activeImageIndex]
+    activeImageIndex !== null && validAdditionalImages.length > activeImageIndex
+      ? validAdditionalImages[activeImageIndex]
       : getColorImage();
 
-  const backToCatalogText = lang === "en" 
-    ? (SITE_CONFIG.ui_en?.view_catalog || "Back to Catalog")
-    : (SITE_CONFIG.ui?.view_catalog || "العودة للكتالوج");
+  const backCatalogHref = `${urlPrefix}${isCatalog2 ? "/catalog2" : "/catalog"}`;
+  const backToCatalogText = lang === "en"
+    ? (isCatalog2 ? "Back to Second Catalog" : (SITE_CONFIG.ui_en?.view_catalog || "Back to Catalog"))
+    : (isCatalog2 ? "العودة للكتالوج الثاني" : (SITE_CONFIG.ui?.view_catalog || "العودة للكتالوج"));
 
   const noImageText = lang === "en" ? "No image available" : "لا توجد صورة";
   const view3DText = lang === "en" ? "View 3D" : "عرض 3D";
   const viewImagesText = lang === "en" ? "View Images" : "عرض الصور";
   const forRestaurantsText = lang === "en" ? "🌟 For Restaurants & Cafes" : "🌟 لأصحاب المطاعم والكافيهات";
-  const quoteText = lang === "en" 
+  const quoteText = lang === "en"
     ? (SITE_CONFIG.ui_en?.request_product_quote || "Request Quote")
     : (SITE_CONFIG.ui?.request_product_quote || "طلب تسعيرة");
-    
+
   const brandingTitle = lang === "en" ? "Printing & Branding Services" : "خدمات الطباعة والهوية البصرية";
   const brandingSubtitle = lang === "en" ? "Let your packaging tell your brand story" : "اجعل تغليفك يحكي قصة علامتك التجارية";
-  const brandingDesc = lang === "en" 
+  const brandingDesc = lang === "en"
     ? "Whether you need your logo printed in a simple, elegant single color, or want to implement a complete, consistent visual identity across all products (cups, bags, and boxes)... our team is ready to turn your vision into a professional reality that reflects the quality of your business and leaves an unforgettable impression on your customers."
     : "سواءً كنت تحتاج إلى طباعة شعارك بلون واحد بسيط وأنيق، أو ترغب في تنفيذ هوية بصرية كاملة متناسقة على جميع المنتجات (الأكواب، الأكياس، والبوكسات).. فريقنا مستعد لتحويل رؤيتك إلى واقع احترافي يعكس جودة مشروعك ويترك انطباعاً لا يُنسى لدى عملائك.";
   const brandingBtn = lang === "en" ? "Inquire about printing & customization" : "استفسر عن الطباعة والتخصيص";
+
+  const mainThumb = getColorImage();
 
   return (
     <div className="bg-neutral-50 min-h-screen pt-28 pb-20">
       <div className="content-max-width px-5 md:px-10">
         <a
-          href={`${urlPrefix}/catalog`}
+          href={backCatalogHref}
           className="inline-flex items-center text-sm text-neutral-500 hover:text-primary-accent transition-colors mb-8"
         >
           <ChevronRight className={`w-4 h-4 ${lang === 'en' ? 'mr-1 rotate-180' : 'ml-1'}`} />
@@ -215,7 +214,6 @@ export function ProductDetailsPage({ product, lang = "ar" }: { product: Detailed
           <div className="space-y-4">
             <div className="aspect-square bg-neutral-100 rounded-2xl overflow-hidden relative">
               {show3D && product.model_3d ? (
-                // @ts-ignore
                 <model-viewer
                   src={product.model_3d}
                   alt={baseName}
@@ -239,6 +237,7 @@ export function ProductDetailsPage({ product, lang = "ar" }: { product: Detailed
               {/* 3D Toggle Button */}
               {product.model_3d && (
                 <button
+                  type="button"
                   onClick={() => setShow3D(!show3D)}
                   className={`absolute top-4 ${lang === "en" ? "left-4" : "right-4"} bg-white/90 backdrop-blur-sm p-3 rounded-xl shadow-sm hover:bg-white transition-colors z-10 flex items-center gap-2`}
                 >
@@ -250,26 +249,28 @@ export function ProductDetailsPage({ product, lang = "ar" }: { product: Detailed
               )}
             </div>
 
-            <div className="grid grid-cols-5 gap-3">
-              {/* Main Image Thumbnail */}
-              <div
-                className={`aspect-square rounded-xl overflow-hidden cursor-pointer border-2 transition-colors ${!show3D && activeImageIndex === null ? "border-primary-accent" : "border-transparent"}`}
-                onClick={() => {
-                  setActiveImageIndex(null);
-                  setShow3D(false);
-                }}
-              >
-                <img
-                  src={getColorImage()}
-                  alt={baseName}
-                  className="w-full h-full object-cover"
-                />
-              </div>
+            {(mainThumb || validAdditionalImages.length > 0) && (
+              <div className="grid grid-cols-5 gap-3">
+                {mainThumb && (
+                  <button
+                    type="button"
+                    className={`aspect-square rounded-xl overflow-hidden cursor-pointer border-2 transition-colors ${!show3D && activeImageIndex === null ? "border-primary-accent" : "border-transparent"}`}
+                    onClick={() => {
+                      setActiveImageIndex(null);
+                      setShow3D(false);
+                    }}
+                  >
+                    <img
+                      src={mainThumb}
+                      alt={baseName}
+                      className="w-full h-full object-cover"
+                    />
+                  </button>
+                )}
 
-              {/* Additional Images Thumbnails */}
-              {product.additional_images &&
-                product.additional_images.map((img, i) => (
-                  <div
+                {validAdditionalImages.map((img, i) => (
+                  <button
+                    type="button"
                     key={i}
                     className={`aspect-square rounded-xl overflow-hidden cursor-pointer border-2 transition-colors ${!show3D && activeImageIndex === i ? "border-primary-accent" : "border-transparent"}`}
                     onClick={() => {
@@ -279,12 +280,14 @@ export function ProductDetailsPage({ product, lang = "ar" }: { product: Detailed
                   >
                     <img
                       src={img}
-                      alt={`${baseName} - ${i}`}
+                      alt={`${baseName} - ${i + 1}`}
+                      loading="lazy"
                       className="w-full h-full object-cover"
                     />
-                  </div>
+                  </button>
                 ))}
-            </div>
+              </div>
+            )}
           </div>
 
           {/* Info */}
@@ -367,32 +370,23 @@ export function ProductDetailsPage({ product, lang = "ar" }: { product: Detailed
             <p className="text-neutral-600 mb-8 leading-relaxed" dir={lang === 'en' ? 'ltr' : 'rtl'}>
               {brandingDesc}
             </p>
-            <button
-              onClick={() => {
-                window.open(buildWhatsAppLink(), '_blank');
-              }}
+            <a
+              href={buildWhatsAppLink()}
+              target="_blank"
+              rel="noopener noreferrer"
               className="inline-flex w-fit items-center justify-center gap-2 bg-primary-dark hover:bg-primary-accent text-white py-3 px-8 rounded-xl font-semibold transition-colors"
             >
               {brandingBtn}
-            </button>
+            </a>
           </div>
           <div className="w-full md:w-1/2 order-1 md:order-2">
-            <img 
-              src="/branding-mockup.jpg" 
-              alt={brandingTitle} 
+            <img
+              src="/branding-mockup.jpg"
+              alt={brandingTitle}
+              loading="lazy"
               className="w-full h-full object-cover min-h-[300px]"
             />
           </div>
-        </div>
-
-        {/* Reviews Section */}
-        <div className="mt-10">
-          <Reviews
-            productId={product.id}
-            initialReviews={product.reviews}
-            initialRating={product.rating}
-            lang={lang}
-          />
         </div>
       </div>
     </div>

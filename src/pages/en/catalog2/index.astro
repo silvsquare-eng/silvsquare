@@ -1,23 +1,32 @@
 ---
 import Layout from '@/layouts/Layout.astro';
 import { CatalogPage } from '@/components/CatalogPage';
-import catalogData from '@/data/catalog.json';
+import type { CatalogProductSummary } from '@/components/ProductCard';
 import catalog2Data from '@/data/catalog2.json';
 import { buildCollectionSchema, SITE_URL } from '@/utils/seo';
 
 const pageTitle = 'Silver Square Packaging | Second Catalog — Wholesale & Custom Printing';
 const pageDescription = "Discover Silver Square's second packaging catalog in Al Khobar, Saudi Arabia: an expanded range of custom-printed cups, restaurant food boxes, paper and plastic bags, and wholesale cafe supplies.";
 
+const catalog2Summary: CatalogProductSummary[] = catalog2Data.map((p) => ({
+  id: p.id,
+  name: p.name_en || p.name,
+  category: p.category_en || p.category,
+  description: p.description_en || p.description,
+  main_image: p.main_image,
+  additional_images: (p.additional_images || []).slice(0, 3),
+}));
+
 const collectionSchema = buildCollectionSchema({
   name: pageTitle,
   description: pageDescription,
   url: `${SITE_URL}/en/catalog2/`,
   lang: 'en',
-  products: catalog2Data,
+  products: catalog2Summary,
   basePath: '/en/catalog',
 });
 ---
 
 <Layout lang="en" title={pageTitle} description={pageDescription} structuredData={collectionSchema}>
-  <CatalogPage products={catalogData as any} catalog2Products={catalog2Data as any} lang="en" defaultCatalog="2" client:load />
+  <CatalogPage products={catalog2Summary} lang="en" isCatalog2 client:load />
 </Layout>

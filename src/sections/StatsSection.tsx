@@ -84,7 +84,7 @@ export function StatsSection({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
           className="grid grid-cols-2 lg:grid-cols-4 gap-8 mt-12"
           dir={lang === 'en' ? 'ltr' : 'rtl'}
         >
-          {stats.map((stat: any, index: number) => (
+          {stats.map((stat, index: number) => (
             <div
               key={index}
               className={`text-center transition-all duration-700 ${
@@ -94,7 +94,7 @@ export function StatsSection({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
             >
               <AnimatedCounter
                 value={stat.value}
-                suffix={stat.suffix}
+                suffix={stat.suffix || ''}
                 isVisible={isVisible}
                 delay={index * 0.2}
                 lang={lang}

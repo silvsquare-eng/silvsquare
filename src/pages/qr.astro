@@ -508,30 +508,17 @@ const siteOrigin = Astro.site ? Astro.site.origin : 'https://catalog.silvsquare.
         });
         var stickySales = document.getElementById('sticky-sales-btn');
         if (stickySales) stickySales.href = 'https://wa.me/' + matched.phone;
-      } else if (normalizedInput.length >= 9 && normalizedInput.length <= 15) {
-        cards.forEach(function (card, idx) {
-          if (idx > 0) {
-            card.style.display = 'none';
-          } else {
-            var wa = card.querySelector('.btn-whatsapp');
-            var call = card.querySelector('.btn-call');
-            if (wa) wa.href = 'https://wa.me/' + normalizedInput;
-            if (call) call.href = 'tel:+' + normalizedInput;
-          }
-        });
-        var stickyBtn = document.getElementById('sticky-sales-btn');
-        if (stickyBtn) stickyBtn.href = 'https://wa.me/' + normalizedInput;
+
+        try {
+          localStorage.setItem('sales_rep', matched.id);
+        } catch (e) {}
+
+        var encodedRep = encodeURIComponent(matched.id);
+        var catBtn = document.getElementById('catalog-link-btn');
+        if (catBtn) catBtn.href = '/catalog?rep=' + encodedRep;
+        var webBtn = document.getElementById('website-link-btn');
+        if (webBtn) webBtn.href = '/?rep=' + encodedRep;
       }
-
-      try {
-        localStorage.setItem('sales_rep', repId);
-      } catch (e) {}
-
-      var encodedRep = encodeURIComponent(repId);
-      var catBtn = document.getElementById('catalog-link-btn');
-      if (catBtn) catBtn.href = '/catalog?rep=' + encodedRep;
-      var webBtn = document.getElementById('website-link-btn');
-      if (webBtn) webBtn.href = '/?rep=' + encodedRep;
     })();
   </script>
 </body>

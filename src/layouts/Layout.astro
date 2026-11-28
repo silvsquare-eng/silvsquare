@@ -155,45 +155,46 @@ const orgSchema = {
               }
             });
           }
-          if (rep && rep.trim()) {
-            localStorage.setItem('sales_rep', rep.trim());
-          } else {
-            rep = localStorage.getItem('sales_rep');
+          function resolveKnownRep(candidate) {
+            if (!candidate || !candidate.trim() || !repsMap || typeof repsMap !== 'object') return null;
+            var trimmed = candidate.trim();
+            var lower = trimmed.toLowerCase();
+            var found = null;
+
+            Object.keys(repsMap).forEach(function (k) {
+              if (!found && k.trim().toLowerCase() === lower && repsMap[k]) {
+                found = normalizePhone(repsMap[k]);
+              }
+            });
+
+            if (!found) {
+              var normalizedInput = normalizePhone(trimmed);
+              if (normalizedInput.length >= 9) {
+                Object.keys(repsMap).forEach(function (k) {
+                  if (!found && repsMap[k]) {
+                    var normVal = normalizePhone(repsMap[k]);
+                    if (normVal === normalizedInput || normVal.slice(-normalizedInput.length) === normalizedInput) {
+                      found = normVal;
+                    }
+                  }
+                });
+              }
+            }
+            return found;
           }
 
           var activeNumber = normalizePhone(defaultWa);
-          if (rep && rep.trim()) {
-            var trimmedRep = rep.trim();
-            var lower = trimmedRep.toLowerCase();
-            var matched = false;
-            if (repsMap && typeof repsMap === 'object') {
-              Object.keys(repsMap).forEach(function (k) {
-                if (k.trim().toLowerCase() === lower && repsMap[k]) {
-                  activeNumber = normalizePhone(repsMap[k]);
-                  matched = true;
-                }
-              });
-
-              if (!matched) {
-                var normalizedInput = normalizePhone(trimmedRep);
-                if (normalizedInput.length >= 9) {
-                  Object.keys(repsMap).forEach(function (k) {
-                    if (!matched && repsMap[k]) {
-                      var normVal = normalizePhone(repsMap[k]);
-                      if (normVal === normalizedInput || normVal.slice(-normalizedInput.length) === normalizedInput) {
-                        activeNumber = normVal;
-                        matched = true;
-                      }
-                    }
-                  });
-                }
-              }
-            }
-            if (!matched) {
-              var digits = trimmedRep.replace(/\D/g, '');
-              if (digits.length >= 9 && digits.length <= 15) {
-                activeNumber = normalizePhone(trimmedRep);
-              }
+          var urlResolved = resolveKnownRep(rep);
+          if (urlResolved) {
+            localStorage.setItem('sales_rep', rep.trim());
+            activeNumber = urlResolved;
+          } else {
+            var storedRep = localStorage.getItem('sales_rep');
+            var storedResolved = resolveKnownRep(storedRep);
+            if (storedResolved) {
+              activeNumber = storedResolved;
+            } else if (storedRep) {
+              localStorage.removeItem('sales_rep');
             }
           }
 

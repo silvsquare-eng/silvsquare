@@ -1,23 +1,32 @@
 ---
 import Layout from '@/layouts/Layout.astro';
 import { CatalogPage } from '@/components/CatalogPage';
-import catalogData from '@/data/catalog.json';
+import type { CatalogProductSummary } from '@/components/ProductCard';
 import catalog2Data from '@/data/catalog2.json';
 import { buildCollectionSchema, SITE_URL } from '@/utils/seo';
 
 const pageTitle = 'المربع الفضي للتعبئة والتغليف | الكتالوج الثاني — حلول التغليف والطباعة بالجملة';
 const pageDescription = 'اكتشف الكتالوج الثاني من المربع الفضي للتعبئة والتغليف في الخبر والسعودية: تشكيلة موسعة من الأكواب المطبوعة، علب وبوكسات المطاعم، الأكياس الورقية والبلاستيكية، ومستلزمات الكافيهات بالجملة.';
 
+const catalog2Summary: CatalogProductSummary[] = catalog2Data.map((p) => ({
+  id: p.id,
+  name: p.name,
+  category: p.category,
+  description: p.description,
+  main_image: p.main_image,
+  additional_images: (p.additional_images || []).slice(0, 3),
+}));
+
 const collectionSchema = buildCollectionSchema({
   name: pageTitle,
   description: pageDescription,
   url: `${SITE_URL}/catalog2/`,
   lang: 'ar',
-  products: catalog2Data,
+  products: catalog2Summary,
   basePath: '/catalog',
 });
 ---
 
 <Layout title={pageTitle} description={pageDescription} structuredData={collectionSchema}>
-  <CatalogPage products={catalogData as any} catalog2Products={catalog2Data as any} defaultCatalog="2" client:load />
+  <CatalogPage products={catalog2Summary} isCatalog2 client:load />
 </Layout>

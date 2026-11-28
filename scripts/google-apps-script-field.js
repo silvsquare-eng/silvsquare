@@ -13,6 +13,13 @@
  */
 
 const SHEET_NAME = 'زيارات_المناديب';
+// Optional shared secret: set Script Property SYNC_SECRET in Apps Script Project Settings
+function isAuthorized(e, payload) {
+  const secret = PropertiesService.getScriptProperties().getProperty('SYNC_SECRET');
+  if (!secret) return true; // Backwards compatible until SYNC_SECRET is configured
+  const provided = (e && e.parameter && e.parameter.token) || (payload && payload.token) || '';
+  return provided === secret;
+}
 
 function getOrCreateSheet() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -41,6 +48,11 @@ function getOrCreateSheet() {
 function doPost(e) {
   try {
     const payload = JSON.parse(e.postData.contents || '{}');
+    if (!isAuthorized(e, payload)) {
+      return ContentService
+        .createTextOutput(JSON.stringify({ ok: false, error: 'Unauthorized' }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
     const sheet = getOrCreateSheet();
 
     sheet.appendRow([
@@ -68,8 +80,13 @@ function doPost(e) {
   }
 }
 
-function doGet() {
+function doGet(e) {
   try {
+    if (!isAuthorized(e, null)) {
+      return ContentService
+        .createTextOutput(JSON.stringify({ ok: false, error: 'Unauthorized' }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
     const sheet = getOrCreateSheet();
     const rows = sheet.getDataRange().getValues();
     if (rows.length <= 1) {

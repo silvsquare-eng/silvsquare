@@ -1,7 +1,6 @@
 import { Phone, ShieldCheck, FileText, Mail, MapPin } from 'lucide-react';
 import { SITE_CONFIG } from '@/config/site';
 import { useRepNumber } from '@/hooks/useRepNumber';
-import { getLenis } from '@/hooks/useLenis';
 
 export function Footer({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
   const phoneNumber = useRepNumber();
@@ -22,16 +21,13 @@ export function Footer({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
     const isHome = window.location.pathname === '/' || window.location.pathname === '/en' || window.location.pathname === '/en/';
     const urlPrefix = lang === 'en' ? '/en' : '';
     const search = window.location.search || '';
-    
+
     if (!isHome) {
-      window.location.href = `${urlPrefix || '/'}${search}#${id}`;
+      window.location.assign(`${urlPrefix || '/'}${search}#${id}`);
       return;
     }
-    const lenis = getLenis();
     const el = document.getElementById(id);
-    if (lenis && el) {
-      lenis.scrollTo(el, { offset: -80 });
-    } else if (el) {
+    if (el) {
       el.scrollIntoView({ behavior: 'smooth' });
     }
   };
@@ -160,11 +156,21 @@ export function Footer({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
           <div>
             <h4 className="text-h3 text-secondary-warm mb-4">{legalTitle}</h4>
             <ul className="space-y-2.5">
-              <li className="text-body text-muted-text hover:text-white transition-colors cursor-pointer">
-                {privacyPolicy}
+              <li>
+                <a
+                  href={lang === 'en' ? '/en/privacy' : '/privacy'}
+                  className="text-body text-muted-text hover:text-white transition-colors"
+                >
+                  {privacyPolicy}
+                </a>
               </li>
-              <li className="text-body text-muted-text hover:text-white transition-colors cursor-pointer">
-                {termsOfUse}
+              <li>
+                <a
+                  href={lang === 'en' ? '/en/terms' : '/terms'}
+                  className="text-body text-muted-text hover:text-white transition-colors"
+                >
+                  {termsOfUse}
+                </a>
               </li>
             </ul>
             <p className="text-caption text-warm-dark mt-4" dir={lang === 'en' ? 'ltr' : 'rtl'}>

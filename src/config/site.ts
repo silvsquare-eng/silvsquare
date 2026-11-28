@@ -1,16 +1,60 @@
 import settingsData from '../data/settings.json';
 
+export interface BrandConfig {
+  name: string;
+  subtitle?: string;
+  footerDescription?: string;
+  factoryName?: string;
+  city?: string;
+  country?: string;
+}
+
+export interface LinksConfig {
+  store: string;
+  catalog2?: string;
+  catalog2_en?: string;
+  catalog2_query?: string;
+  whatsapp?: string;
+  phone?: string;
+}
+
+export interface HeroConfig {
+  deliveryTime?: string;
+  benefits: string[];
+}
+
+export interface StatItem {
+  value: number;
+  suffix?: string;
+  label: string;
+}
+
+export interface SeoConfig {
+  title?: string;
+  description?: string;
+}
+
+export interface CatalogSettings {
+  ignored_columns?: string;
+}
+
 export interface SiteConfig {
-  brand: any;
-  links: any;
-  hero: any;
-  stats: any[];
+  brand: BrandConfig;
+  links: LinksConfig;
+  hero: HeroConfig;
+  stats: StatItem[];
   whatsappMessage: string;
-  seo: any;
-  catalog: any;
+  seo: SeoConfig;
+  catalog: CatalogSettings;
   ui?: Record<string, string>;
   ui_en?: Record<string, string>;
   reps?: Record<string, string>;
+}
+
+declare global {
+  interface Window {
+    __ACTIVE_WA_NUMBER__?: string;
+  }
 }
 
 export const SITE_CONFIG = settingsData as unknown as SiteConfig;
@@ -42,6 +86,41 @@ export const normalizeSaudiPhone = (phone: string): string => {
   return cleaned;
 };
 
+/**
+ * Resolves a rep identifier strictly against the allowlisted reps map in SITE_CONFIG.reps.
+ * Rejects arbitrary/unknown phone numbers to prevent lead-hijacking via crafted URLs.
+ */
+export const resolveKnownRepPhone = (repId?: string | null): string | null => {
+  if (!repId || !repId.trim()) return null;
+  const reps = SITE_CONFIG.reps;
+  if (!reps || typeof reps !== 'object') return null;
+
+  const trimmed = repId.trim();
+  const lowerId = trimmed.toLowerCase();
+
+  // 1. Exact match by rep key (case-insensitive)
+  for (const [key, val] of Object.entries(reps)) {
+    if (key.trim().toLowerCase() === lowerId && typeof val === 'string' && val.trim()) {
+      return normalizeSaudiPhone(val.trim());
+    }
+  }
+
+  // 2. Match by known rep phone number (exact or suffix match)
+  const normalizedInput = normalizeSaudiPhone(trimmed);
+  if (normalizedInput.length >= 9) {
+    for (const val of Object.values(reps)) {
+      if (typeof val === 'string' && val.trim()) {
+        const normVal = normalizeSaudiPhone(val.trim());
+        if (normVal === normalizedInput || normVal.endsWith(normalizedInput)) {
+          return normVal;
+        }
+      }
+    }
+  }
+
+  return null;
+};
+
 export const getRepFromUrlOrStorage = (): string | null => {
   if (typeof window === 'undefined') return null;
   try {
@@ -53,7 +132,7 @@ export const getRepFromUrlOrStorage = (): string | null => {
       params.get('num') ||
       params.get('id');
 
-    // Support bare query strings like ?busultan or ?0548008247
+    // Support bare query strings like ?busultan
     if (!rep && window.location.search.length > 1) {
       for (const [key, val] of params.entries()) {
         const cleanKey = key.trim();
@@ -66,66 +145,48 @@ export const getRepFromUrlOrStorage = (): string | null => {
 
     if (rep && rep.trim()) {
       const cleanRep = rep.trim();
-      localStorage.setItem('sales_rep', cleanRep);
-      return cleanRep;
+      // Only persist allowlisted reps to localStorage
+      if (resolveKnownRepPhone(cleanRep)) {
+        localStorage.setItem('sales_rep', cleanRep);
+        return cleanRep;
+      }
     }
 
-    return localStorage.getItem('sales_rep');
+    const stored = localStorage.getItem('sales_rep');
+    if (stored && resolveKnownRepPhone(stored)) {
+      return stored;
+    }
+    if (stored) {
+      localStorage.removeItem('sales_rep');
+    }
+    return null;
   } catch {
     return null;
   }
 };
 
 export const getRepNumber = (repId?: string | null): string => {
-  const config = SITE_CONFIG as any;
-  const resolvedId = (repId && repId.trim()) ? repId.trim() : getRepFromUrlOrStorage();
+  const resolvedId = repId && repId.trim() ? repId.trim() : getRepFromUrlOrStorage();
   const syncWindowActive = (num: string): string => {
     if (!repId && typeof window !== 'undefined' && num) {
-      (window as any).__ACTIVE_WA_NUMBER__ = num;
+      window.__ACTIVE_WA_NUMBER__ = num;
     }
     return num;
   };
 
-  if (resolvedId) {
-    const lowerId = resolvedId.toLowerCase();
-
-    // 1. Check reps map (case-insensitive & trimmed keys)
-    if (config.reps && typeof config.reps === 'object') {
-      for (const [key, val] of Object.entries(config.reps)) {
-        if (key.trim().toLowerCase() === lowerId && typeof val === 'string' && val.trim()) {
-          return syncWindowActive(normalizeSaudiPhone(val.trim()));
-        }
-      }
-
-      // 2. Check if resolvedId matches a rep's phone number suffix/digits
-      const normalizedInput = normalizeSaudiPhone(resolvedId);
-      if (normalizedInput.length >= 9) {
-        for (const val of Object.values(config.reps)) {
-          if (typeof val === 'string') {
-            const normVal = normalizeSaudiPhone(val.trim());
-            if (normVal === normalizedInput || normVal.endsWith(normalizedInput)) {
-              return syncWindowActive(normVal);
-            }
-          }
-        }
-      }
-    }
-
-    // 3. If the URL parameter itself is a valid phone number, use it directly
-    const digitsOnly = resolvedId.replace(/\D/g, '');
-    if (digitsOnly.length >= 9 && digitsOnly.length <= 15) {
-      return syncWindowActive(normalizeSaudiPhone(resolvedId));
-    }
+  const knownPhone = resolveKnownRepPhone(resolvedId);
+  if (knownPhone) {
+    return syncWindowActive(knownPhone);
   }
 
-  if (!repId && typeof window !== 'undefined' && (window as any).__ACTIVE_WA_NUMBER__) {
-    const activeFromWindow = normalizeSaudiPhone(String((window as any).__ACTIVE_WA_NUMBER__));
-    if (activeFromWindow.length >= 9) {
+  if (!repId && typeof window !== 'undefined' && window.__ACTIVE_WA_NUMBER__) {
+    const activeFromWindow = resolveKnownRepPhone(window.__ACTIVE_WA_NUMBER__);
+    if (activeFromWindow) {
       return activeFromWindow;
     }
   }
 
-  return normalizeSaudiPhone(config.links?.whatsapp || '966542966582');
+  return normalizeSaudiPhone(SITE_CONFIG.links?.whatsapp || '966542966582');
 };
 
 export const formatDisplayPhone = (whatsappNumber?: string): string => {

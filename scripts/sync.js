@@ -27,10 +27,22 @@ async function fetchCSV(url) {
         res.resume();
         return resolve(fetchCSV(res.headers.location));
       }
-      
+
+      if (res.statusCode && res.statusCode >= 400) {
+        res.resume();
+        return reject(new Error(`HTTP ${res.statusCode} while fetching ${url}`));
+      }
+
       const chunks = [];
       res.on('data', chunk => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)));
-      res.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+      res.on('end', () => {
+        const text = Buffer.concat(chunks).toString('utf8');
+        const trimmed = text.trimStart().toLowerCase();
+        if (trimmed.startsWith('<!doctype html') || trimmed.startsWith('<html')) {
+          return reject(new Error(`Received HTML instead of CSV from ${url}`));
+        }
+        resolve(text);
+      });
     });
     req.setTimeout(30000, () => {
       req.destroy(new Error(`Request timeout for ${url}`));
@@ -146,6 +158,15 @@ function mapRecordsToProducts(records, recordsEn, existingById, standardFields) 
       }
     }
     
+    const rawMainImage = (row.main_image || '').trim();
+    const validMainImage =
+      rawMainImage.startsWith('http://') || rawMainImage.startsWith('https://') || rawMainImage.startsWith('/')
+        ? rawMainImage
+        : '';
+    if (rawMainImage && !validMainImage) {
+      console.warn(`⚠️ رابط صورة غير صالح للمنتج ${row.id}: تم تجاهله`);
+    }
+
     return {
       id: row.id,
       name: row.name,
@@ -155,7 +176,7 @@ function mapRecordsToProducts(records, recordsEn, existingById, standardFields) 
       description: row.description,
       description_en: enRow.description_en || enRow.description || row.description_en || row.description,
       base_price: row.base_price || "",
-      main_image: row.main_image,
+      main_image: validMainImage,
       model_3d: row.model_3d || undefined,
       additional_images: allAdditionalImages,
       options: options,
@@ -307,6 +328,7 @@ async function main() {
     console.log('🎉 اكتمل التحديث!');
   } catch (error) {
     console.error('❌ حدث خطأ أثناء السحب:', error.message);
+    process.exitCode = 1;
   } finally {
     https.globalAgent.destroy();
   }

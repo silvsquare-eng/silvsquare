@@ -1,23 +1,51 @@
 ---
 import Layout from '@/layouts/Layout.astro';
 import { CatalogPage } from '@/components/CatalogPage';
+import type { CatalogProductSummary } from '@/components/ProductCard';
 import catalogData from '@/data/catalog.json';
-import catalog2Data from '@/data/catalog2.json';
 import { buildCollectionSchema, SITE_URL } from '@/utils/seo';
 
 const pageTitle = 'Silver Square Packaging | Restaurant & Cafe Product Catalog';
 const pageDescription = "Explore Silver Square's main packaging catalog in Saudi Arabia: custom printed paper and plastic cups, coffee bags, food boxes, sandwich wrap, and stickers for restaurants and cafes.";
+
+const catalogSummary: CatalogProductSummary[] = catalogData.map((p) => {
+  const model3d = 'model_3d' in p && typeof p.model_3d === 'string' ? p.model_3d : undefined;
+  return {
+    id: p.id,
+    name: p.name_en || p.name,
+    category: p.category_en || p.category,
+    description: p.description_en || p.description,
+    main_image: p.main_image,
+    additional_images: (p.additional_images || []).slice(0, 4),
+    ...(model3d ? { model_3d: model3d } : {}),
+  };
+});
 
 const collectionSchema = buildCollectionSchema({
   name: pageTitle,
   description: pageDescription,
   url: `${SITE_URL}/en/catalog/`,
   lang: 'en',
-  products: catalogData,
+  products: catalogSummary,
   basePath: '/en/catalog',
 });
 ---
 
 <Layout lang="en" title={pageTitle} description={pageDescription} structuredData={collectionSchema}>
-  <CatalogPage products={catalogData as any} catalog2Products={catalog2Data as any} lang="en" client:load />
+  <script is:inline>
+    (function () {
+      try {
+        var params = new URLSearchParams(window.location.search);
+        var rawCat = (params.get('cat') || params.get('catalog') || params.get('type') || '').trim().toLowerCase();
+        if (rawCat === '2') {
+          params.delete('cat');
+          params.delete('catalog');
+          params.delete('type');
+          var qs = params.toString();
+          window.location.replace('/en/catalog2/' + (qs ? '?' + qs : ''));
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <CatalogPage products={catalogSummary} lang="en" client:load />
 </Layout>

@@ -2,7 +2,6 @@ import { useState, useEffect } from 'react';
 import { Menu, X } from 'lucide-react';
 import { SITE_CONFIG, SECTION_IDS } from '@/config/site';
 import { useModal } from '@/hooks/useModal';
-import { getLenis } from '@/hooks/useLenis';
 
 export function Header({ currentPath = '/', lang = 'ar' }: { currentPath?: string, lang?: 'ar' | 'en' }) {
   const [scrolled, setScrolled] = useState(false);
@@ -55,23 +54,18 @@ export function Header({ currentPath = '/', lang = 'ar' }: { currentPath?: strin
 
   const scrollTo = (id: string) => {
     if (!isHome) {
-      window.location.href = `${urlPrefix || '/'}#${id}`;
+      window.location.assign(`${urlPrefix || '/'}#${id}`);
       setMenuOpen(false);
       return;
     }
-    const lenis = getLenis();
     const el = document.getElementById(id);
-    if (lenis && el) {
-      lenis.scrollTo(el, { offset: -80 });
-    } else if (el) {
+    if (el) {
       el.scrollIntoView({ behavior: 'smooth' });
     }
     setMenuOpen(false);
   };
 
   const toggleLanguage = () => {
-    // If currently Arabic (no prefix or just '/'), go to /en
-    // If currently English (/en), go to /
     let newPath = currentPath;
     if (lang === 'ar') {
       newPath = `/en${currentPath === '/' ? '' : currentPath}`;
@@ -79,7 +73,7 @@ export function Header({ currentPath = '/', lang = 'ar' }: { currentPath?: strin
       newPath = currentPath.replace(/^\/en/, '') || '/';
     }
     const search = typeof window !== 'undefined' ? window.location.search : '';
-    window.location.href = `${newPath}${search}`;
+    window.location.assign(`${newPath}${search}`);
   };
 
   return (

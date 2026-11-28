@@ -1,4 +1,5 @@
 User-agent: *
 Allow: /
+Disallow: /field/
 
 Sitemap: https://catalog.silvsquare.com/sitemap-index.xml

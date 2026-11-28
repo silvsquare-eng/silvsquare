@@ -22,6 +22,10 @@ export async function getStaticPaths() {
 
 const { product, isCatalog2 } = Astro.props;
 const productName = product.name_en || product.name;
+const validImages = [product.main_image, ...(product.additional_images || [])].filter(
+  (img: unknown): img is string =>
+    typeof img === 'string' && (img.startsWith('http://') || img.startsWith('https://') || img.startsWith('/'))
+);
 
 const productSchema = {
   "@context": "https://schema.org",
@@ -29,7 +33,7 @@ const productSchema = {
   "name": productName,
   "description": product.description_en || product.description,
   "sku": product.id,
-  "image": [product.main_image, ...(product.additional_images || [])].filter(Boolean),
+  "image": validImages,
   "brand": {
     "@type": "Brand",
     "name": "Silver Square"
@@ -48,8 +52,8 @@ const breadcrumbSchema = buildProductBreadcrumbSchema({
   lang="en"
   title={`Silver Square | ${productName}`} 
   description={product.description_en || product.description}
-  ogImage={product.main_image}
+  ogImage={validImages[0]}
   structuredData={[productSchema, breadcrumbSchema]}
 >
-  <ProductDetailsPage product={product} lang="en" client:load />
+  <ProductDetailsPage product={product} lang="en" isCatalog2={isCatalog2} client:load />
 </Layout>
