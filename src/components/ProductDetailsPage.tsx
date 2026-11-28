@@ -413,7 +413,7 @@ export function ProductDetailsPage({
                                       {packing && (
                                         <div className="flex items-center gap-2">
                                           <Package className="w-4 h-4 text-primary-accent flex-shrink-0" />
-                                          <dt className="text-neutral-500">{lang === "en" ? "Packing:" : "التعبئة:"}</dt>
+                                          <dt className="text-neutral-500">{lang === "en" ? "Pack Size:" : "الشدّة:"}</dt>
                                           <dd className="font-semibold text-primary-dark">{packing}</dd>
                                         </div>
                                       )}

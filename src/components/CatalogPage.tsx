@@ -1,5 +1,5 @@
 import { useMemo, useState, useCallback } from 'react';
-import { ChevronRight, ChevronLeft, Search, X, SlidersHorizontal, ShoppingBag, Loader2 } from 'lucide-react';
+import { ChevronRight, ChevronLeft, Search, X, ShoppingBag, Loader2 } from 'lucide-react';
 import { ProductCard } from '@/components/ProductCard';
 import type { CatalogProductSummary } from '@/components/ProductCard';
 import { SITE_CONFIG, isCatalog2VisibleInNav, getCatalog2Label } from '@/config/site';
@@ -45,8 +45,6 @@ export function CatalogPage({
 
   const [selectedCategorySlug, setSelectedCategorySlug] = useState<string>(lockedCategorySlug || 'all');
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [onlyWithPacking, setOnlyWithPacking] = useState<boolean>(false);
-  const [onlyMultiImage, setOnlyMultiImage] = useState<boolean>(false);
   const [sortBy, setSortBy] = useState<SortOption>('default');
   const [visibleCount, setVisibleCount] = useState<number>(PAGE_SIZE);
 
@@ -98,21 +96,17 @@ export function CatalogPage({
     sortDefault: lang === 'en' ? 'Sort: Featured' : 'الترتيب: الافتراضي',
     sortName: lang === 'en' ? 'Sort: Name (A-Z)' : 'الترتيب: أبجدي',
     sortImages: lang === 'en' ? 'Sort: Most Variants' : 'الترتيب: الأكثر خيارات',
-    filterPacking: lang === 'en' ? 'Pack Size' : 'الشدّة',
-    filterMulti: lang === 'en' ? 'Multiple Variants' : 'متعدد الموديلات',
     quoteBasket: lang === 'en' ? 'Quote Basket' : 'سلة التسعيرة',
   };
 
 const filteredProducts = useMemo(() => {
   const q = searchQuery.trim().toLowerCase();
-    const list = allProducts.filter((p) => {
-      if (selectedCategorySlug !== 'all' && p.categorySlug !== selectedCategorySlug) return false;
-      if (onlyWithPacking && !p.packing) return false;
-      if (onlyMultiImage && (!p.additional_images || p.additional_images.length === 0)) return false;
-      if (!q) return true;
-      const hay = `${p.id || ''} ${p.name || ''} ${p.category || ''} ${p.dims || ''} ${p.packing || ''} ${p.description || ''}`.toLowerCase();
-      return hay.includes(q);
-    });
+  const list = allProducts.filter((p) => {
+    if (selectedCategorySlug !== 'all' && p.categorySlug !== selectedCategorySlug) return false;
+    if (!q) return true;
+    const hay = `${p.id || ''} ${p.name || ''} ${p.category || ''} ${p.dims || ''} ${p.packing || ''} ${p.description || ''}`.toLowerCase();
+    return hay.includes(q);
+  });
 
   if (sortBy === 'name_asc') {
     return [...list].sort((a, b) => (a.name || '').localeCompare(b.name || '', lang === 'en' ? 'en' : 'ar'));
@@ -121,10 +115,10 @@ const filteredProducts = useMemo(() => {
     return [...list].sort((a, b) => (b.additional_images?.length || 0) - (a.additional_images?.length || 0));
   }
   return list;
-}, [allProducts, selectedCategorySlug, onlyWithPacking, onlyMultiImage, searchQuery, sortBy, lang]);
+}, [allProducts, selectedCategorySlug, searchQuery, sortBy, lang]);
 
 const effectiveTotal =
-  !loadedFull && selectedCategorySlug === 'all' && !searchQuery.trim() && !onlyWithPacking && !onlyMultiImage
+  !loadedFull && selectedCategorySlug === 'all' && !searchQuery.trim()
     ? totalProductCount
     : filteredProducts.length;
 
@@ -154,8 +148,6 @@ const remainingCount = Math.max(0, effectiveTotal - visibleProducts.length);
   const resetAllFilters = () => {
     if (!lockedCategorySlug) setSelectedCategorySlug('all');
     setSearchQuery('');
-    setOnlyWithPacking(false);
-    setOnlyMultiImage(false);
     setSortBy('default');
     setVisibleCount(PAGE_SIZE);
   };
@@ -225,7 +217,7 @@ const remainingCount = Math.max(0, effectiveTotal - visibleProducts.length);
                 <div className="bg-white border border-neutral-200 rounded-2xl p-4 mb-6 shadow-xs space-y-3">
                   <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
                     {/* Search */}
-                    <div className="relative md:col-span-6">
+                    <div className="relative md:col-span-9">
                       <Search
                         className={`w-4 h-4 text-neutral-400 absolute top-1/2 -translate-y-1/2 pointer-events-none ${lang === 'en' ? 'left-3.5' : 'right-3.5'
                           }`}
@@ -252,41 +244,8 @@ const remainingCount = Math.max(0, effectiveTotal - visibleProducts.length);
                       )}
                     </div>
 
-                    {/* Quick Attribute Toggles */}
-                    <div className="md:col-span-4 flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          void ensureFullCatalogLoaded();
-                          setOnlyWithPacking((v) => !v);
-                          setVisibleCount(PAGE_SIZE);
-                        }}
-                        className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border transition-colors ${onlyWithPacking
-                            ? 'bg-primary-dark text-white border-primary-dark'
-                            : 'bg-neutral-50 text-neutral-600 border-neutral-200 hover:border-primary-dark'
-                          }`}
-                      >
-                        <SlidersHorizontal className="w-3.5 h-3.5" />
-                        {t.filterPacking}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          void ensureFullCatalogLoaded();
-                          setOnlyMultiImage((v) => !v);
-                          setVisibleCount(PAGE_SIZE);
-                        }}
-                        className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border transition-colors ${onlyMultiImage
-                            ? 'bg-primary-dark text-white border-primary-dark'
-                            : 'bg-neutral-50 text-neutral-600 border-neutral-200 hover:border-primary-dark'
-                          }`}
-                      >
-                        {t.filterMulti}
-                      </button>
-                    </div>
-
                     {/* Sort */}
-                    <div className="md:col-span-2">
+                    <div className="md:col-span-3">
                       <select
                         aria-label="Sort products"
                         value={sortBy}
