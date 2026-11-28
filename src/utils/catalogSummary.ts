@@ -20,14 +20,21 @@ export interface RawCatalogProduct {
   skus?: string[];
 }
 
+function normalizePackingText(raw: string): string {
+  return raw
+    .replace(/(?:كرتون\s*شد|شد\s*الكرتون)/g, 'الشدّة')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export function extractPacking(product: RawCatalogProduct): string {
-  const fromOpt = product.options?.['اللون والكمية']?.find((v) => /كرتون|شد|درزن|حبة|كيس|طقم/.test(v));
+  const fromOpt = product.options?.['اللون والكمية']?.find((v) => /كرتون|شد|الشدّة|الشدة|درزن|حبة|كيس|طقم/.test(v));
   if (fromOpt) {
-    const match = fromOpt.match(/(كرتون\s*شد[^،|.\n)]+)/);
-    if (match) return match[1].trim();
+    const match = fromOpt.match(/((?:كرتون\s*شد|شد\s*الكرتون|الشدّة|الشدة)[^،|.\n)]+)/);
+    if (match) return normalizePackingText(match[1]);
   }
   const fromDesc = (product.description || '').match(/التعبئة:\s*([^.\n]+)/);
-  if (fromDesc) return fromDesc[1].trim();
+  if (fromDesc) return normalizePackingText(fromDesc[1]);
   return '';
 }
 

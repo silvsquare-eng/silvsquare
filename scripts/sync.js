@@ -86,6 +86,11 @@ function isCatalog2Row(row) {
   return val === '2' || val === 'private' || val === 'خاص';
 }
 
+function normalizeShadda(val) {
+  if (typeof val !== 'string') return val;
+  return val.replace(/شد\s*الكرتون|كرتون\s*شد/g, 'الشدّة');
+}
+
 function mapRecordsToProducts(records, recordsEn, existingById, standardFields) {
   return records.map(row => {
     const existing = existingById.get(row.id) || {};
@@ -127,7 +132,7 @@ function mapRecordsToProducts(records, recordsEn, existingById, standardFields) 
         }
       } else if (!standardFields.includes(key) && key.trim() !== '') {
         const val = row[key];
-        const parsedVals = val ? val.split(/[,،]/).map(s => s.trim()).filter(Boolean) : [];
+        const parsedVals = val ? val.split(/[,،]/).map(s => normalizeShadda(s.trim())).filter(Boolean) : [];
         if (key.endsWith('_en')) {
           options_en[key.replace('_en', '')] = parsedVals;
         } else {
@@ -191,8 +196,8 @@ function mapRecordsToProducts(records, recordsEn, existingById, standardFields) 
       name_en: enRow.name_en || enRow.name || row.name_en || row.name,
       category: row.category,
       category_en: enRow.category_en || enRow.category || row.category_en || row.category,
-      description: row.description,
-      description_en: enRow.description_en || enRow.description || row.description_en || row.description,
+      description: normalizeShadda(row.description),
+      description_en: normalizeShadda(enRow.description_en || enRow.description || row.description_en || row.description),
       base_price: row.base_price || "",
       main_image: validMainImage,
       model_3d: row.model_3d || undefined,

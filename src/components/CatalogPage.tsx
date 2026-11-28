@@ -98,7 +98,7 @@ export function CatalogPage({
     sortDefault: lang === 'en' ? 'Sort: Featured' : 'الترتيب: الافتراضي',
     sortName: lang === 'en' ? 'Sort: Name (A-Z)' : 'الترتيب: أبجدي',
     sortImages: lang === 'en' ? 'Sort: Most Variants' : 'الترتيب: الأكثر خيارات',
-    filterPacking: lang === 'en' ? 'Carton Packing Listed' : 'موضح شد الكرتون',
+    filterPacking: lang === 'en' ? 'Pack Size' : 'الشدّة',
     filterMulti: lang === 'en' ? 'Multiple Variants' : 'متعدد الموديلات',
     quoteBasket: lang === 'en' ? 'Quote Basket' : 'سلة التسعيرة',
   };

@@ -78,7 +78,7 @@ export function buildProductSchema({
   if (packing) {
     additionalProperty.push({
       '@type': 'PropertyValue',
-      name: lang === 'en' ? 'Carton Packing' : 'تعبئة الكرتون',
+      name: lang === 'en' ? 'Pack Size' : 'الشدّة',
       value: packing,
     });
   }
