@@ -36,6 +36,9 @@ export interface SeoConfig {
 
 export interface CatalogSettings {
   ignored_columns?: string;
+  show_catalog2_nav?: boolean | string;
+  catalog2_label_ar?: string;
+  catalog2_label_en?: string;
 }
 
 export interface SiteConfig {
@@ -195,4 +198,18 @@ export const formatDisplayPhone = (whatsappNumber?: string): string => {
     return '0' + num.substring(3);
   }
   return num || SITE_CONFIG.links?.phone || '';
+};
+
+export const isCatalog2VisibleInNav = (): boolean => {
+  const raw = SITE_CONFIG.catalog?.show_catalog2_nav;
+  if (typeof raw === 'boolean') return raw;
+  const normalized = String(raw ?? '').trim().toLowerCase();
+  return ['true', '1', 'yes', 'on', 'نعم', 'تشغيل'].includes(normalized);
+};
+
+export const getCatalog2Label = (lang: 'ar' | 'en' = 'ar'): string => {
+  if (lang === 'en') {
+    return SITE_CONFIG.catalog?.catalog2_label_en?.trim() || 'Wholesale Catalog';
+  }
+  return SITE_CONFIG.catalog?.catalog2_label_ar?.trim() || 'كتالوج الجملة';
 };

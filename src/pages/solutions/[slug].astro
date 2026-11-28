@@ -7,6 +7,7 @@ import { CITY_SOLUTIONS } from '@/data/pseo';
 import { CANONICAL_CATEGORIES, getCanonicalCategory, getCategoryBySlug } from '@/data/categories';
 import { toCatalogSummary, type RawCatalogProduct } from '@/utils/catalogSummary';
 import { buildCitySolutionSchema, buildFaqSchema } from '@/utils/seo';
+import { isCatalog2VisibleInNav, getCatalog2Label } from '@/config/site';
 
 export async function getStaticPaths() {
   const seen = new Set<string>();
@@ -65,10 +66,12 @@ const schemas = [
         <span>{city.deliveryAr}</span>
       </div>
       <div class="flex flex-wrap gap-3">
-        <a href="/catalog/" class="btn-primary text-sm">تصفح الكتالوج الأساسي</a>
-        <a href="/catalog2/" class="px-6 py-3.5 rounded-button border border-white/30 text-white hover:bg-white hover:text-primary-dark font-semibold text-sm transition-colors">
-          تصفح الكتالوج الثاني (+1,260 منتج)
-        </a>
+        <a href="/catalog/" class="btn-primary text-sm">تصفح كتالوج المنتجات</a>
+        {isCatalog2VisibleInNav() && (
+          <a href="/catalog2/" class="px-6 py-3.5 rounded-button border border-white/30 text-white hover:bg-white hover:text-primary-dark font-semibold text-sm transition-colors">
+            {getCatalog2Label('ar')}
+          </a>
+        )}
       </div>
     </div>
   </section>

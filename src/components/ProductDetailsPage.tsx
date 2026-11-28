@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { ProductCard } from "@/components/ProductCard";
 import type { Product, CatalogProductSummary } from "@/components/ProductCard";
-import { SITE_CONFIG } from "@/config/site";
+import { SITE_CONFIG, getCatalog2Label } from "@/config/site";
 import { useRepNumber } from "@/hooks/useRepNumber";
 import { SITE_URL } from "@/utils/seo";
 import { addToQuoteCart, openQuoteDrawer, type PrintType } from "@/stores/quoteCart";
@@ -243,9 +243,9 @@ export function ProductDetailsPage({
           };
 
           const backCatalogHref = `${urlPrefix}${isCatalog2 ? "/catalog2/" : "/catalog/"}`;
-          const catalogLabel = lang === "en"
-            ? (isCatalog2 ? "Wholesale Catalog" : "Main Catalog")
-            : (isCatalog2 ? "الكتالوج الثاني" : "الكتالوج الأساسي");
+          const catalogLabel = isCatalog2
+            ? getCatalog2Label(lang)
+            : (lang === "en" ? "Main Catalog" : "الكتالوج الأساسي");
 
           const quoteText = lang === "en"
     ? (SITE_CONFIG.ui_en?.request_product_quote || "Order via WhatsApp")

@@ -2,7 +2,7 @@ import { useMemo, useState, useCallback } from 'react';
 import { ChevronRight, ChevronLeft, Search, X, SlidersHorizontal, ShoppingBag, Loader2 } from 'lucide-react';
 import { ProductCard } from '@/components/ProductCard';
 import type { CatalogProductSummary } from '@/components/ProductCard';
-import { SITE_CONFIG } from '@/config/site';
+import { SITE_CONFIG, isCatalog2VisibleInNav, getCatalog2Label } from '@/config/site';
 import { useQuoteCart } from '@/stores/quoteCart';
 
 const PAGE_SIZE = 24;
@@ -71,6 +71,8 @@ export function CatalogPage({
   }, [loadedFull, loadingFull, dataEndpoint, lang]);
 
   const urlPrefix = lang === 'en' ? '/en' : '';
+  const showCatalog2Nav = isCatalog2VisibleInNav();
+  const catalog2Label = getCatalog2Label(lang);
 
   const t = {
     all: allLabel,
@@ -78,8 +80,8 @@ export function CatalogPage({
     title:
       pageHeading ||
       (isCatalog2
-        ? (lang === 'en' ? 'Second Catalog — Wholesale & Gifts' : 'الكتالوج الثاني — الجملة والتوزيعات')
-        : (lang === 'en' ? 'Main Catalog — Restaurants & Cafes' : (SITE_CONFIG.ui?.products || 'الكتالوج الأساسي — المطاعم والكافيهات'))),
+        ? catalog2Label
+        : (lang === 'en' ? 'Products — Restaurants & Cafes' : (SITE_CONFIG.ui?.products || 'المنتجات — المطاعم والكافيهات'))),
     subtitle:
       pageSubtitle ||
       (lang === 'en'
@@ -87,18 +89,18 @@ export function CatalogPage({
         : (SITE_CONFIG.ui?.catalog_subtitle || 'تصفح المنتجات، أضف الأصناف لسلة التسعيرة، واطلب عرض سعر موحد عبر واتساب مباشرة.')),
     searchPlaceholder: lang === 'en'
       ? 'Search by product name, SKU, size (e.g. 20x20)...'
-    : 'ابحث باسم المنتج، الكود (SKU)، أو المقاس (مثال: 20×20)...',
+      : 'ابحث باسم المنتج، الكود (SKU)، أو المقاس (مثال: 20×20)...',
     loadMore: lang === 'en' ? 'Load More Products' : 'عرض المزيد من المنتجات',
-          noResults: lang === 'en' ? 'No matching products found.' : 'لا توجد منتجات مطابقة للبحث أو الفلتر.',
-            clearFilters: lang === 'en' ? 'Reset filters' : 'إعادة ضبط الفلاتر',
-              mainCatTab: lang === 'en' ? 'Main Catalog' : 'الكتالوج الأساسي',
-                secondCatTab: lang === 'en' ? 'Wholesale Catalog' : 'الكتالوج الثاني',
-                  sortDefault: lang === 'en' ? 'Sort: Featured' : 'الترتيب: الافتراضي',
-                    sortName: lang === 'en' ? 'Sort: Name (A-Z)' : 'الترتيب: أبجدي',
-                      sortImages: lang === 'en' ? 'Sort: Most Variants' : 'الترتيب: الأكثر خيارات',
-                        filterPacking: lang === 'en' ? 'Carton Packing Listed' : 'موضح شد الكرتون',
-                          filterMulti: lang === 'en' ? 'Multiple Variants' : 'متعدد الموديلات',
-                            quoteBasket: lang === 'en' ? 'Quote Basket' : 'سلة التسعيرة',
+    noResults: lang === 'en' ? 'No matching products found.' : 'لا توجد منتجات مطابقة للبحث أو الفلتر.',
+    clearFilters: lang === 'en' ? 'Reset filters' : 'إعادة ضبط الفلاتر',
+    mainCatTab: lang === 'en' ? 'Main Catalog' : 'الكتالوج الأساسي',
+    secondCatTab: catalog2Label,
+    sortDefault: lang === 'en' ? 'Sort: Featured' : 'الترتيب: الافتراضي',
+    sortName: lang === 'en' ? 'Sort: Name (A-Z)' : 'الترتيب: أبجدي',
+    sortImages: lang === 'en' ? 'Sort: Most Variants' : 'الترتيب: الأكثر خيارات',
+    filterPacking: lang === 'en' ? 'Carton Packing Listed' : 'موضح شد الكرتون',
+    filterMulti: lang === 'en' ? 'Multiple Variants' : 'متعدد الموديلات',
+    quoteBasket: lang === 'en' ? 'Quote Basket' : 'سلة التسعيرة',
   };
 
 const filteredProducts = useMemo(() => {
@@ -169,7 +171,7 @@ const remainingCount = Math.max(0, effectiveTotal - visibleProducts.length);
                 {t.back}
               </a>
 
-                  {!lockedCategorySlug && (
+                  {!lockedCategorySlug && showCatalog2Nav && (
             <div className="inline-flex rounded-xl bg-white border border-neutral-200 p-1 shadow-xs">
               <a
                 href={`${urlPrefix}/catalog/`}

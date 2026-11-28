@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Menu, X, ShoppingBag } from 'lucide-react';
-import { SITE_CONFIG, SECTION_IDS } from '@/config/site';
+import { SITE_CONFIG, SECTION_IDS, isCatalog2VisibleInNav, getCatalog2Label } from '@/config/site';
 import { useModal } from '@/hooks/useModal';
 import { useQuoteCart } from '@/stores/quoteCart';
 
@@ -29,6 +29,8 @@ export function Header({ currentPath = '/', lang = 'ar' }: { currentPath?: strin
   ];
 
   const urlPrefix = lang === 'en' ? '/en' : '';
+  const showCatalog2Nav = isCatalog2VisibleInNav();
+  const catalog2Label = getCatalog2Label(lang);
   const homeText = lang === 'en' ? (SITE_CONFIG.ui_en?.home || 'Home') : (SITE_CONFIG.ui?.home || 'الرئيسية');
   const productsText = lang === 'en' ? (SITE_CONFIG.ui_en?.products || 'Products') : (SITE_CONFIG.ui?.products || 'المنتجات');
   const quoteText = lang === 'en' ? (SITE_CONFIG.ui_en?.request_quote || 'Request Quote') : (SITE_CONFIG.ui?.request_quote || 'اطلب تسعيرة');
@@ -130,16 +132,18 @@ export function Header({ currentPath = '/', lang = 'ar' }: { currentPath?: strin
               {productsText}
             </a>
 
-            <a
-              href={`${urlPrefix}/catalog2/`}
-              className={`text-sm font-medium transition-colors duration-300 pb-1 border-b-2 ${
-                currentPath.startsWith(`${urlPrefix}/catalog2`)
-                  ? 'text-primary-accent border-primary-accent'
-                  : 'text-muted-text border-transparent hover:text-primary-dark'
-              }`}
-            >
-              {lang === 'en' ? 'Wholesale' : 'الكتالوج الثاني'}
-            </a>
+            {showCatalog2Nav && (
+              <a
+                href={`${urlPrefix}/catalog2/`}
+                className={`text-sm font-medium transition-colors duration-300 pb-1 border-b-2 ${
+                  currentPath.startsWith(`${urlPrefix}/catalog2`)
+                    ? 'text-primary-accent border-primary-accent'
+                    : 'text-muted-text border-transparent hover:text-primary-dark'
+                }`}
+              >
+                {catalog2Label}
+              </a>
+            )}
           </nav>
 
           {/* Desktop CTA */}
@@ -241,13 +245,15 @@ export function Header({ currentPath = '/', lang = 'ar' }: { currentPath?: strin
             {productsText}
           </a>
 
-          <a
-            href={`${urlPrefix}/catalog2/`}
-            onClick={() => setMenuOpen(false)}
-            className="text-h3 text-primary-dark hover:text-primary-accent transition-colors"
-          >
-            {lang === 'en' ? 'Wholesale Catalog' : 'الكتالوج الثاني'}
-          </a>
+          {showCatalog2Nav && (
+            <a
+              href={`${urlPrefix}/catalog2/`}
+              onClick={() => setMenuOpen(false)}
+              className="text-h3 text-primary-dark hover:text-primary-accent transition-colors"
+            >
+              {catalog2Label}
+            </a>
+          )}
 
           <button
             type="button"
