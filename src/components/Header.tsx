@@ -121,27 +121,29 @@ export function Header({ currentPath = '/', lang = 'ar' }: { currentPath?: strin
 
             <a
               href={`${urlPrefix}/catalog/`}
+              className={`text-sm font-medium transition-colors duration-300 pb-1 border-b-2 ${
                 currentPath.startsWith(`${urlPrefix}/catalog`) && !currentPath.startsWith(`${urlPrefix}/catalog2`)
-            ? 'text-primary-accent border-primary-accent'
-            : 'text-muted-text border-transparent hover:text-primary-dark'
+                  ? 'text-primary-accent border-primary-accent'
+                  : 'text-muted-text border-transparent hover:text-primary-dark'
               }`}
             >
-            {productsText}
-          </a>
+              {productsText}
+            </a>
 
-          <a
-            href={`${urlPrefix}/catalog2/`}
-            className={`text-sm font-medium transition-colors duration-300 pb-1 border-b-2 ${currentPath.startsWith(`${urlPrefix}/catalog2`)
-                ? 'text-primary-accent border-primary-accent'
-                : 'text-muted-text border-transparent hover:text-primary-dark'
+            <a
+              href={`${urlPrefix}/catalog2/`}
+              className={`text-sm font-medium transition-colors duration-300 pb-1 border-b-2 ${
+                currentPath.startsWith(`${urlPrefix}/catalog2`)
+                  ? 'text-primary-accent border-primary-accent'
+                  : 'text-muted-text border-transparent hover:text-primary-dark'
               }`}
-          >
-            {lang === 'en' ? 'Wholesale' : 'الكتالوج الثاني'}
-          </a>
-        </nav>
+            >
+              {lang === 'en' ? 'Wholesale' : 'الكتالوج الثاني'}
+            </a>
+          </nav>
 
-        {/* Desktop CTA */}
-            <div className="hidden md:flex items-center gap-2.5">
+          {/* Desktop CTA */}
+          <div className="hidden md:flex items-center gap-2.5">
             <button
               type="button"
               onClick={openQuoteDrawer}
@@ -169,94 +171,104 @@ export function Header({ currentPath = '/', lang = 'ar' }: { currentPath?: strin
             >
               {quoteText}
             </button>
-        </div>
+          </div>
 
-        {/* Mobile actions */}
-        <div className="md:hidden flex items-center gap-2">
+          {/* Mobile actions */}
+          <div className="md:hidden flex items-center gap-2">
+            <button
+              type="button"
+              onClick={openQuoteDrawer}
+              aria-label={lang === 'en' ? 'Quote Basket' : 'سلة التسعيرة'}
+              className="relative p-2 rounded-lg text-primary-dark"
+            >
+              <ShoppingBag className="w-6 h-6" />
+              {cartCount > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-primary-accent text-white text-[10px] font-bold flex items-center justify-center">
+                  {cartCount}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              className="p-2"
+              onClick={() => setMenuOpen(true)}
+              aria-label="Open menu"
+            >
+              <Menu className="w-6 h-6 text-primary-dark" />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Mobile menu overlay */}
+      {menuOpen && (
+        <div className="fixed inset-0 z-[998] bg-sand flex flex-col items-center justify-center gap-8 md:hidden">
           <button
             type="button"
-            onClick={openQuoteDrawer}
-            aria-label={lang === 'en' ? 'Quote Basket' : 'سلة التسعيرة'}
-            className="relative p-2 rounded-lg text-primary-dark"
+            className="absolute top-5 left-5 p-2"
+            onClick={() => setMenuOpen(false)}
+            aria-label="Close menu"
           >
-            <ShoppingBag className="w-6 h-6" />
-            {cartCount > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-primary-accent text-white text-[10px] font-bold flex items-center justify-center">
-                {cartCount}
-              </span>
-            )}
+            <X className="w-8 h-8 text-primary-dark" />
           </button>
-          <button
-            type="button"
-            className="p-2"
-            onClick={() => setMenuOpen(true)}
-            aria-label="Open menu"
-          >
-            <Menu className="w-6 h-6 text-primary-dark" />
-          </button>
-        </div>
-      </div>
-    </header >
+          {/* Mobile Nav */}
+          {!isHome && (
+            <a
+              href={urlPrefix || "/"}
+              onClick={() => setMenuOpen(false)}
+              className="text-h3 text-primary-dark hover:text-primary-accent transition-colors"
+            >
+              {homeText}
+            </a>
+          )}
 
-      {/* Mobile menu overlay */ }
-  {
-    menuOpen && (
-      <div className="fixed inset-0 z-[998] bg-sand flex flex-col items-center justify-center gap-8 md:hidden">
-        <button
-          className="absolute top-5 left-5 p-2"
-          onClick={() => setMenuOpen(false)}
-          aria-label="Close menu"
-        >
-          <X className="w-8 h-8 text-primary-dark" />
-        </button>
-        {/* Mobile Nav */}
-        {!isHome && (
+          {isHome && navLinks.map((link) => (
+            <button
+              type="button"
+              key={link.target}
+              onClick={() => scrollTo(link.target)}
+              className="text-h3 text-primary-dark hover:text-primary-accent transition-colors"
+            >
+              {link.label}
+            </button>
+          ))}
+
           <a
-            href={urlPrefix || "/"}
+            href={`${urlPrefix}/catalog/`}
             onClick={() => setMenuOpen(false)}
             className="text-h3 text-primary-dark hover:text-primary-accent transition-colors"
           >
-            {homeText}
+            {productsText}
           </a>
-        )}
 
-        {isHome && navLinks.map((link) => (
-          <button
-            key={link.target}
-            onClick={() => scrollTo(link.target)}
+          <a
+            href={`${urlPrefix}/catalog2/`}
+            onClick={() => setMenuOpen(false)}
             className="text-h3 text-primary-dark hover:text-primary-accent transition-colors"
           >
-            {link.label}
+            {lang === 'en' ? 'Wholesale Catalog' : 'الكتالوج الثاني'}
+          </a>
+
+          <button
+            type="button"
+            onClick={toggleLanguage}
+            className="text-h4 text-neutral-500 hover:text-primary-dark transition-colors mt-4"
+          >
+            {lang === 'ar' ? 'English Version' : 'النسخة العربية'}
           </button>
-        ))}
 
-        <a
-          href={`${urlPrefix}/catalog`}
-          onClick={() => setMenuOpen(false)}
-          className="text-h3 text-primary-dark hover:text-primary-accent transition-colors"
-        >
-          {productsText}
-        </a>
-
-        <button
-          onClick={toggleLanguage}
-          className="text-h4 text-neutral-500 hover:text-primary-dark transition-colors mt-4"
-        >
-          {lang === 'ar' ? 'English Version' : 'النسخة العربية'}
-        </button>
-
-        <button
-          onClick={() => {
-            setMenuOpen(false);
-            openModal();
-          }}
-          className="btn-primary mt-2"
-        >
-          {quoteText}
-        </button>
-      </div>
-    )
-  }
+          <button
+            type="button"
+            onClick={() => {
+              setMenuOpen(false);
+              openModal();
+            }}
+            className="btn-primary mt-2"
+          >
+            {quoteText}
+          </button>
+        </div>
+      )}
     </>
   );
 }
