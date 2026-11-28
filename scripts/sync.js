@@ -305,8 +305,9 @@ async function syncSettings(csvData) {
   
   const settings = {};
   records.forEach(row => {
-    if (row.key && row.value !== undefined) {
-      setNested(settings, row.key, row.value);
+    const cleanKey = (row.key || '').trim();
+    if (cleanKey && !cleanKey.startsWith('#') && !cleanKey.startsWith('---') && row.value !== undefined) {
+      setNested(settings, cleanKey, row.value);
     }
   });
 
