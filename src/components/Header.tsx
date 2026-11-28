@@ -1,14 +1,20 @@
 import { useState, useEffect } from 'react';
-import { Menu, X } from 'lucide-react';
+import { Menu, X, ShoppingBag } from 'lucide-react';
 import { SITE_CONFIG, SECTION_IDS } from '@/config/site';
 import { useModal } from '@/hooks/useModal';
+import { useQuoteCart } from '@/stores/quoteCart';
 
 export function Header({ currentPath = '/', lang = 'ar' }: { currentPath?: string, lang?: 'ar' | 'en' }) {
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeSection, setActiveSection] = useState('');
   const { openModal } = useModal();
+  const { totalCount: cartCount, openQuoteDrawer, hydrateQuoteCart } = useQuoteCart();
   const isHome = currentPath === '/' || currentPath === '/en' || currentPath === '/en/';
+
+  useEffect(() => {
+    hydrateQuoteCart();
+  }, [hydrateQuoteCart]);
 
   const navLinks = lang === 'en' ? [
     { label: 'Services', target: SECTION_IDS.services },
@@ -79,9 +85,8 @@ export function Header({ currentPath = '/', lang = 'ar' }: { currentPath?: strin
   return (
     <>
       <header
-        className={`fixed top-0 left-0 right-0 z-[1000] h-[72px] transition-all duration-300 ${
-          scrolled ? 'shadow-header' : ''
-        }`}
+        className={`fixed top-0 left-0 right-0 z-[1000] h-[72px] transition-all duration-300 ${scrolled ? 'shadow-header' : ''
+          }`}
         style={{ backgroundColor: '#FFFFFF' }}
       >
         <div className="content-max-width h-full flex items-center justify-between px-5 md:px-10">
@@ -100,117 +105,158 @@ export function Header({ currentPath = '/', lang = 'ar' }: { currentPath?: strin
                 {homeText}
               </a>
             )}
-            
+
             {isHome && navLinks.map((link) => (
               <button
                 key={link.target}
                 onClick={() => scrollTo(link.target)}
-                className={`text-sm font-medium transition-colors duration-300 pb-1 border-b-2 ${
-                  activeSection === link.target
+                className={`text-sm font-medium transition-colors duration-300 pb-1 border-b-2 ${activeSection === link.target
                     ? 'text-primary-accent border-primary-accent'
                     : 'text-muted-text border-transparent hover:text-primary-dark'
-                }`}
+                  }`}
               >
                 {link.label}
               </button>
             ))}
 
             <a
-              href={`${urlPrefix}/catalog`}
-              className={`text-sm font-medium transition-colors duration-300 pb-1 border-b-2 ${
-                currentPath.includes('/catalog')
-                  ? 'text-primary-accent border-primary-accent'
-                  : 'text-muted-text border-transparent hover:text-primary-dark'
+              href={`${urlPrefix}/catalog/`}
+                currentPath.startsWith(`${urlPrefix}/catalog`) && !currentPath.startsWith(`${urlPrefix}/catalog2`)
+            ? 'text-primary-accent border-primary-accent'
+            : 'text-muted-text border-transparent hover:text-primary-dark'
               }`}
             >
-              {productsText}
-            </a>
-          </nav>
+            {productsText}
+          </a>
 
-          {/* Desktop CTA */}
-          <div className="hidden md:flex items-center gap-3">
-            <button 
+          <a
+            href={`${urlPrefix}/catalog2/`}
+            className={`text-sm font-medium transition-colors duration-300 pb-1 border-b-2 ${currentPath.startsWith(`${urlPrefix}/catalog2`)
+                ? 'text-primary-accent border-primary-accent'
+                : 'text-muted-text border-transparent hover:text-primary-dark'
+              }`}
+          >
+            {lang === 'en' ? 'Wholesale' : 'الكتالوج الثاني'}
+          </a>
+        </nav>
+
+        {/* Desktop CTA */}
+            <div className="hidden md:flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={openQuoteDrawer}
+              aria-label={lang === 'en' ? 'Quote Basket' : 'سلة التسعيرة'}
+              className="relative p-2.5 rounded-xl border border-neutral-200 text-primary-dark hover:border-primary-accent hover:text-primary-accent transition-colors"
+            >
+              <ShoppingBag className="w-5 h-5" />
+              {cartCount > 0 && (
+                <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 rounded-full bg-primary-accent text-white text-[11px] font-bold flex items-center justify-center">
+                  {cartCount}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
               onClick={toggleLanguage}
-              className="px-5 py-2 border border-warm-dark text-warm-dark rounded-pill text-sm font-medium transition-all duration-300 hover:bg-warm-dark hover:text-white"
+              className="px-4 py-2 border border-warm-dark text-warm-dark rounded-pill text-sm font-medium transition-all duration-300 hover:bg-warm-dark hover:text-white"
             >
               {lang === 'ar' ? 'EN' : 'عربي'}
             </button>
             <button
+              type="button"
               onClick={openModal}
-              className="px-6 py-2.5 bg-primary-accent text-white rounded-button text-sm font-semibold transition-all duration-300 hover:bg-primary-accent-hover hover:shadow-button-hover"
+              className="px-5 py-2.5 bg-primary-accent text-white rounded-button text-sm font-semibold transition-all duration-300 hover:bg-primary-accent-hover hover:shadow-button-hover"
             >
               {quoteText}
             </button>
-          </div>
+        </div>
 
-          {/* Mobile hamburger */}
+        {/* Mobile actions */}
+        <div className="md:hidden flex items-center gap-2">
           <button
-            className="md:hidden p-2"
+            type="button"
+            onClick={openQuoteDrawer}
+            aria-label={lang === 'en' ? 'Quote Basket' : 'سلة التسعيرة'}
+            className="relative p-2 rounded-lg text-primary-dark"
+          >
+            <ShoppingBag className="w-6 h-6" />
+            {cartCount > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-primary-accent text-white text-[10px] font-bold flex items-center justify-center">
+                {cartCount}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            className="p-2"
             onClick={() => setMenuOpen(true)}
             aria-label="Open menu"
           >
             <Menu className="w-6 h-6 text-primary-dark" />
           </button>
         </div>
-      </header>
+      </div>
+    </header >
 
-      {/* Mobile menu overlay */}
-      {menuOpen && (
-        <div className="fixed inset-0 z-[998] bg-sand flex flex-col items-center justify-center gap-8 md:hidden">
-          <button
-            className="absolute top-5 left-5 p-2"
-            onClick={() => setMenuOpen(false)}
-            aria-label="Close menu"
-          >
-            <X className="w-8 h-8 text-primary-dark" />
-          </button>
-          {/* Mobile Nav */}
-          {!isHome && (
-            <a
-              href={urlPrefix || "/"}
-              onClick={() => setMenuOpen(false)}
-              className="text-h3 text-primary-dark hover:text-primary-accent transition-colors"
-            >
-              {homeText}
-            </a>
-          )}
-
-          {isHome && navLinks.map((link) => (
-            <button
-              key={link.target}
-              onClick={() => scrollTo(link.target)}
-              className="text-h3 text-primary-dark hover:text-primary-accent transition-colors"
-            >
-              {link.label}
-            </button>
-          ))}
-
+      {/* Mobile menu overlay */ }
+  {
+    menuOpen && (
+      <div className="fixed inset-0 z-[998] bg-sand flex flex-col items-center justify-center gap-8 md:hidden">
+        <button
+          className="absolute top-5 left-5 p-2"
+          onClick={() => setMenuOpen(false)}
+          aria-label="Close menu"
+        >
+          <X className="w-8 h-8 text-primary-dark" />
+        </button>
+        {/* Mobile Nav */}
+        {!isHome && (
           <a
-            href={`${urlPrefix}/catalog`}
+            href={urlPrefix || "/"}
             onClick={() => setMenuOpen(false)}
             className="text-h3 text-primary-dark hover:text-primary-accent transition-colors"
           >
-            {productsText}
+            {homeText}
           </a>
-          
-          <button
-            onClick={toggleLanguage}
-            className="text-h4 text-neutral-500 hover:text-primary-dark transition-colors mt-4"
-          >
-            {lang === 'ar' ? 'English Version' : 'النسخة العربية'}
-          </button>
+        )}
 
+        {isHome && navLinks.map((link) => (
           <button
-            onClick={() => {
-              setMenuOpen(false);
-              openModal();
-            }}
-            className="btn-primary mt-2"
+            key={link.target}
+            onClick={() => scrollTo(link.target)}
+            className="text-h3 text-primary-dark hover:text-primary-accent transition-colors"
           >
-            {quoteText}
+            {link.label}
           </button>
-        </div>
-      )}
+        ))}
+
+        <a
+          href={`${urlPrefix}/catalog`}
+          onClick={() => setMenuOpen(false)}
+          className="text-h3 text-primary-dark hover:text-primary-accent transition-colors"
+        >
+          {productsText}
+        </a>
+
+        <button
+          onClick={toggleLanguage}
+          className="text-h4 text-neutral-500 hover:text-primary-dark transition-colors mt-4"
+        >
+          {lang === 'ar' ? 'English Version' : 'النسخة العربية'}
+        </button>
+
+        <button
+          onClick={() => {
+            setMenuOpen(false);
+            openModal();
+          }}
+          className="btn-primary mt-2"
+        >
+          {quoteText}
+        </button>
+      </div>
+    )
+  }
     </>
   );
 }

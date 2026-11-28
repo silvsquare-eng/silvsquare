@@ -1,0 +1,90 @@
+---
+import Layout from '@/layouts/Layout.astro';
+import { CatalogPage } from '@/components/CatalogPage';
+import catalogData from '@/data/catalog.json';
+import catalog2Data from '@/data/catalog2.json';
+import { CANONICAL_CATEGORIES, getCanonicalCategory } from '@/data/categories';
+import { toCatalogSummary, type RawCatalogProduct } from '@/utils/catalogSummary';
+import { buildCategoryBreadcrumbSchema, buildCollectionSchema, buildFaqSchema, SITE_URL } from '@/utils/seo';
+
+export async function getStaticPaths() {
+  const seen = new Set<string>();
+  const allProducts = [...(catalogData as RawCatalogProduct[]), ...(catalog2Data as RawCatalogProduct[])].filter((p) => {
+    if (!p?.id || seen.has(p.id)) return false;
+    seen.add(p.id);
+    return true;
+  });
+
+  return CANONICAL_CATEGORIES.map((category) => {
+    const items = allProducts
+      .filter((p) => getCanonicalCategory(p.category).slug === category.slug)
+      .map((p) => toCatalogSummary(p, 'ar'));
+    return {
+      params: { slug: category.slug },
+      props: { category, items },
+    };
+  }).filter((entry) => entry.props.items.length > 0);
+}
+
+const { category, items } = Astro.props;
+const url = `${SITE_URL}/category/${category.slug}/`;
+
+const collectionSchema = buildCollectionSchema({
+  name: category.seoTitleAr,
+  description: category.seoDescAr,
+  url,
+  lang: 'ar',
+  products: items,
+  basePath: '/catalog',
+});
+const breadcrumbSchema = buildCategoryBreadcrumbSchema({
+  lang: 'ar',
+  categorySlug: category.slug,
+  categoryName: category.ar,
+});
+const faqSchema = buildFaqSchema(category.faqsAr);
+---
+
+<Layout
+  title={category.seoTitleAr}
+  description={category.seoDescAr}
+  ogImage={items[0]?.main_image}
+  structuredData={[collectionSchema, breadcrumbSchema, faqSchema]}
+>
+  <CatalogPage
+    initialProducts={items}
+    totalProductCount={items.length}
+    categoryCounts={[]}
+    lockedCategorySlug={category.slug}
+    pageHeading={category.ar}
+    pageSubtitle={category.introAr}
+    client:load
+  />
+
+  <!-- SEO FAQ + Related Categories -->
+  <section class="bg-white border-t border-neutral-200 py-14">
+    <div class="content-max-width px-5 md:px-10" dir="rtl">
+      <h2 class="text-2xl font-bold text-primary-dark mb-6">أسئلة شائعة حول {category.ar}</h2>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-5 mb-12">
+        {category.faqsAr.map((faq) => (
+          <div class="bg-sand/60 border border-neutral-200 rounded-2xl p-5">
+            <h3 class="text-base font-bold text-primary-dark mb-2">{faq.q}</h3>
+            <p class="text-sm text-neutral-600 leading-relaxed">{faq.a}</p>
+          </div>
+        ))}
+      </div>
+
+      <h3 class="text-lg font-bold text-primary-dark mb-4">أقسام تغليف أخرى من المربع الفضي</h3>
+      <div class="flex flex-wrap gap-2">
+        {CANONICAL_CATEGORIES.filter((c) => c.slug !== category.slug).map((c) => (
+          <a
+            href={`/category/${c.slug}/`}
+            class="px-3.5 py-2 rounded-xl bg-neutral-50 border border-neutral-200 text-xs font-semibold text-neutral-700 hover:border-primary-accent hover:text-primary-accent transition-colors"
+          >
+            {c.ar}
+          </a>
+        ))}
+      </div>
+    </div>
+  </section>
+</Layout>

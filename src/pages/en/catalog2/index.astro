@@ -1,32 +1,35 @@
 ---
 import Layout from '@/layouts/Layout.astro';
 import { CatalogPage } from '@/components/CatalogPage';
-import type { CatalogProductSummary } from '@/components/ProductCard';
 import catalog2Data from '@/data/catalog2.json';
 import { buildCollectionSchema, SITE_URL } from '@/utils/seo';
+import { buildCategoryCounts, toCatalogSummary, type RawCatalogProduct } from '@/utils/catalogSummary';
 
+const rawProducts = catalog2Data as RawCatalogProduct[];
 const pageTitle = 'Silver Square Packaging | Second Catalog — Wholesale & Custom Printing';
-const pageDescription = "Discover Silver Square's second packaging catalog in Al Khobar, Saudi Arabia: an expanded range of custom-printed cups, restaurant food boxes, paper and plastic bags, and wholesale cafe supplies.";
+const pageDescription = "Discover Silver Square's wholesale packaging catalog in Saudi Arabia: over 1,260 SKUs of gift boxes, dessert boxes, paper bags, and corrugated cartons.";
 
-const catalog2Summary: CatalogProductSummary[] = catalog2Data.map((p) => ({
-  id: p.id,
-  name: p.name_en || p.name,
-  category: p.category_en || p.category,
-  description: p.description_en || p.description,
-  main_image: p.main_image,
-  additional_images: (p.additional_images || []).slice(0, 3),
-}));
+const initialProducts = rawProducts.slice(0, 24).map((p) => toCatalogSummary(p, 'en'));
+const categoryCounts = buildCategoryCounts(rawProducts, 'en');
 
 const collectionSchema = buildCollectionSchema({
   name: pageTitle,
   description: pageDescription,
   url: `${SITE_URL}/en/catalog2/`,
   lang: 'en',
-  products: catalog2Summary,
+  products: rawProducts,
   basePath: '/en/catalog',
 });
 ---
 
 <Layout lang="en" title={pageTitle} description={pageDescription} structuredData={collectionSchema}>
-  <CatalogPage products={catalog2Summary} lang="en" isCatalog2 client:load />
+  <CatalogPage
+    initialProducts={initialProducts}
+    totalProductCount={rawProducts.length}
+    categoryCounts={categoryCounts}
+    dataEndpoint="/data/catalog2.json"
+    lang="en"
+    isCatalog2
+    client:load
+  />
 </Layout>

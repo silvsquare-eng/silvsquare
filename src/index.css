@@ -134,4 +134,17 @@
   .scrollbar-hide::-webkit-scrollbar {
     display: none;
   }
+
+  /* Deferred below-the-fold catalog cards (paired with contain-intrinsic-size to avoid scroll jumps) */
+  .product-card-deferred {
+    content-visibility: auto;
+    contain-intrinsic-size: auto none auto 410px;
+  }
+}
+
+/* Native top-layer modal dialogs (Quote Drawer & Product Lightbox) */
+dialog.ss-quote-drawer::backdrop,
+dialog.ss-lightbox-dialog::backdrop {
+  background-color: rgba(24, 20, 17, 0.65);
+  backdrop-filter: blur(3px);
 }

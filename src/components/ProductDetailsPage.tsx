@@ -1,9 +1,24 @@
-import { useState, useEffect } from "react";
-import { ChevronRight, MessageCircle, Box } from "lucide-react";
-import type { Product } from "@/components/ProductCard";
+import { useState, useEffect, useRef } from "react";
+import {
+  ChevronRight,
+  ChevronLeft,
+  MessageCircle,
+  Box,
+  ShoppingBag,
+  ZoomIn,
+  X,
+  Check,
+  Printer,
+  Package,
+  Ruler,
+  Tag,
+} from "lucide-react";
+import { ProductCard } from "@/components/ProductCard";
+import type { Product, CatalogProductSummary } from "@/components/ProductCard";
 import { SITE_CONFIG } from "@/config/site";
 import { useRepNumber } from "@/hooks/useRepNumber";
 import { SITE_URL } from "@/utils/seo";
+import { addToQuoteCart, openQuoteDrawer, type PrintType } from "@/stores/quoteCart";
 
 export interface DetailedProduct extends Product {
   rating?: number;
@@ -20,375 +35,625 @@ export function ProductDetailsPage({
   product,
   lang = "ar",
   isCatalog2 = false,
+  categorySlug,
+  categoryDisplayName,
+  dims,
+  packing,
+  relatedProducts = [],
 }: {
   product: DetailedProduct;
   lang?: "ar" | "en";
   isCatalog2?: boolean;
+  categorySlug?: string;
+  categoryDisplayName?: string;
+  dims?: string;
+  packing?: string;
+  relatedProducts?: CatalogProductSummary[];
 }) {
   const optionsToUse = lang === "en" && product.options_en ? product.options_en : product.options;
 
-  const [selectedOptions, setSelectedOptions] = useState<
-    Record<string, string>
-  >(() => {
-    const initial: Record<string, string> = {};
-    if (optionsToUse) {
-      Object.entries(optionsToUse).forEach(([key, values]) => {
-        if (values && values.length > 0) initial[key] = values[0];
-      });
-    }
-    return initial;
-  });
+    const [selectedOptions, setSelectedOptions] = useState<Record<string, string>>(() => {
+      const initial: Record<string, string> = {};
+      if (optionsToUse) {
+        Object.entries(optionsToUse).forEach(([key, values]) => {
+          if (values && values.length > 0) initial[key] = values[0];
+        });
+      }
+      return initial;
+    });
 
-  const [show3D, setShow3D] = useState(false);
-  const [activeImageIndex, setActiveImageIndex] = useState<number | null>(null);
-  const phoneNumber = useRepNumber();
+    const [show3D, setShow3D] = useState(false);
+    const [activeImageIndex, setActiveImageIndex] = useState<number | null>(null);
+    const [printType, setPrintType] = useState<PrintType>("plain");
+    const [quantity, setQuantity] = useState<number>(1);
+    const [justAdded, setJustAdded] = useState(false);
+    const [lightboxOpen, setLightboxOpen] = useState(false);
+    const lightboxRef = useRef<HTMLDialogElement>(null);
+    const phoneNumber = useRepNumber();
 
-  const handleOptionChange = (key: string, value: string) => {
-    setSelectedOptions((prev) => {
-      const newOptions = { ...prev, [key]: value };
-
-      if (product.linked_options && product.linked_options[value]) {
-        const targetValue = product.linked_options[value];
-        if (optionsToUse) {
-          Object.entries(optionsToUse).forEach(([optKey, optValues]) => {
-            if (optValues.includes(targetValue)) {
-              newOptions[optKey] = targetValue;
-            }
-          });
+    const handleOptionChange = (key: string, value: string) => {
+      setSelectedOptions((prev) => {
+        const newOptions = { ...prev, [key]: value };
+        if (product.linked_options && product.linked_options[value]) {
+          const targetValue = product.linked_options[value];
+          if (optionsToUse) {
+            Object.entries(optionsToUse).forEach(([optKey, optValues]) => {
+              if (optValues.includes(targetValue)) {
+                newOptions[optKey] = targetValue;
+              }
+            });
+          }
         }
+        return newOptions;
+      });
+      setActiveImageIndex(null);
+      setShow3D(false);
+    };
+
+    // Lazy-load model-viewer script ONLY when a product has a 3D model and the user activates 3D view
+    useEffect(() => {
+      if (!show3D || !product.model_3d || typeof window === "undefined") return;
+      if (customElements.get("model-viewer")) return;
+      const existing = document.querySelector<HTMLScriptElement>("script[data-model-viewer]");
+      if (existing) return;
+      const script = document.createElement("script");
+      script.type = "module";
+      script.src = "https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js";
+      script.dataset.modelViewer = "true";
+      document.head.appendChild(script);
+    }, [show3D, product.model_3d]);
+
+    // Native <dialog closedby="any"> lightbox synchronization + Safari fallback
+    useEffect(() => {
+      const dialog = lightboxRef.current;
+      if (!dialog) return;
+      if (lightboxOpen && !dialog.open) {
+        dialog.showModal();
+      } else if (!lightboxOpen && dialog.open) {
+        dialog.close();
+      }
+    }, [lightboxOpen]);
+
+    useEffect(() => {
+      const dialog = lightboxRef.current;
+      if (!dialog) return;
+
+      const handleClose = () => setLightboxOpen(false);
+      dialog.addEventListener("close", handleClose);
+
+      let handleBackdropClick: ((event: MouseEvent) => void) | null = null;
+      if (!("closedBy" in HTMLDialogElement.prototype)) {
+        handleBackdropClick = (event: MouseEvent) => {
+          if (event.target !== dialog) return;
+          const rect = dialog.getBoundingClientRect();
+          const isInside =
+            rect.top <= event.clientY &&
+            event.clientY <= rect.top + rect.height &&
+            rect.left <= event.clientX &&
+            event.clientX <= rect.left + rect.width;
+          if (!isInside) dialog.close();
+        };
+        dialog.addEventListener("click", handleBackdropClick);
       }
 
-      return newOptions;
-    });
-    setActiveImageIndex(null);
-    setShow3D(false);
-  };
+      return () => {
+        dialog.removeEventListener("close", handleClose);
+        if (handleBackdropClick) dialog.removeEventListener("click", handleBackdropClick);
+      };
+    }, []);
 
-  // Lazy-load model-viewer script ONLY when a product actually has a 3D model and the user activates 3D view
-  useEffect(() => {
-    if (!show3D || !product.model_3d || typeof window === "undefined") return;
-    if (customElements.get("model-viewer")) return;
-    const existing = document.querySelector<HTMLScriptElement>('script[data-model-viewer]');
-    if (existing) return;
-    const script = document.createElement("script");
-    script.type = "module";
-    script.src = "https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js";
-    script.dataset.modelViewer = "true";
-    document.head.appendChild(script);
-  }, [show3D, product.model_3d]);
-
-  const loadingText = lang === "en" ? "Loading product..." : "جاري تحميل المنتج...";
-
-  if (!product) {
-    return <div className="pt-32 text-center h-screen">{loadingText}</div>;
-  }
-
-  const baseName = lang === "en" && product.name_en ? product.name_en : product.name;
-  const baseCategory = lang === "en" && product.category_en ? product.category_en : product.category;
-  const baseDescription = lang === "en" && product.description_en ? product.description_en : product.description;
-
-  let dynamicName = baseName;
-  let dynamicSku = product.id;
-
-  if (selectedOptions) {
-    const optionsString = Object.values(selectedOptions)
-      .filter(Boolean)
-      .join(" - ");
-    if (optionsString) {
-      dynamicName = `${baseName} - ${optionsString}`;
-      dynamicSku = `${product.id}-${Object.values(selectedOptions)
-        .filter(Boolean)
-        .map((v) => v.replace(/\s+/g, ""))
-        .join("-")}`;
+    if (!product) {
+      return (
+        <div className="pt-32 text-center h-screen">
+          {lang === "en" ? "Loading product..." : "جاري تحميل المنتج..."}
+        </div>
+      );
     }
-  }
 
-  const urlPrefix = lang === "en" ? "/en" : "";
-  const validAdditionalImages = (product.additional_images || []).filter(isValidImageUrl);
+    const baseName = lang === "en" && product.name_en ? product.name_en : product.name;
+    const baseCategory =
+      categoryDisplayName || (lang === "en" && product.category_en ? product.category_en : product.category);
+    const baseDescription =
+      lang === "en" && product.description_en ? product.description_en : product.description;
 
-  const getColorImage = (): string | undefined => {
-    if (product?.option_images) {
-      for (const [, selectedValue] of Object.entries(selectedOptions)) {
-        if (selectedValue) {
-          const matchKey = Object.keys(product.option_images).find(
-            (k) => k.toLowerCase() === selectedValue.toLowerCase()
-          );
-          if (matchKey && isValidImageUrl(product.option_images[matchKey])) {
-            return product.option_images[matchKey];
+    const optionsSummary = Object.entries(selectedOptions)
+      .filter(([, v]) => Boolean(v))
+      .map(([k, v]) => `${k}: ${v}`)
+      .join(" | ");
+
+    const urlPrefix = lang === "en" ? "/en" : "";
+    const validAdditionalImages = (product.additional_images || []).filter(isValidImageUrl);
+
+    const getColorImage = (): string | undefined => {
+      if (product?.option_images) {
+        for (const [, selectedValue] of Object.entries(selectedOptions)) {
+          if (selectedValue) {
+            const matchKey = Object.keys(product.option_images).find(
+              (k) => k.toLowerCase() === selectedValue.toLowerCase()
+            );
+            if (matchKey && isValidImageUrl(product.option_images[matchKey])) {
+              return product.option_images[matchKey];
+            }
           }
         }
       }
-    }
 
-    const colorKey = Object.keys(optionsToUse || {}).find(
-      (k) => k.toLowerCase() === "colors" || k === "اللون" || k === "color"
+      const colorKey = Object.keys(optionsToUse || {}).find(
+        (k) => k.toLowerCase() === "colors" || k === "اللون" || k === "color"
+      );
+      const validMain = isValidImageUrl(product.main_image) ? product.main_image : validAdditionalImages[0];
+      if (!colorKey) return validMain;
+
+      const selectedColor = selectedOptions[colorKey];
+      if (!selectedColor) return validMain;
+
+      const colorIndex = optionsToUse[colorKey].indexOf(selectedColor);
+      if (colorIndex === 0) return validMain;
+      if (colorIndex > 0 && validAdditionalImages.length >= colorIndex) {
+        return validAdditionalImages[colorIndex - 1];
+      }
+      return validMain;
+    };
+
+    const mainThumb = getColorImage();
+    const galleryImages = [mainThumb, ...validAdditionalImages].filter(
+      (img, idx, arr): img is string => Boolean(img) && arr.indexOf(img) === idx
     );
-    const validMain = isValidImageUrl(product.main_image) ? product.main_image : validAdditionalImages[0];
-    if (!colorKey) return validMain;
 
-    const selectedColor = selectedOptions[colorKey];
-    if (!selectedColor) return validMain;
+    const currentIdx = activeImageIndex !== null ? activeImageIndex : 0;
+    const displayImage = galleryImages[currentIdx] || galleryImages[0];
 
-    const colorIndex = optionsToUse[colorKey].indexOf(selectedColor);
-    if (colorIndex === 0) return validMain;
-    if (colorIndex > 0 && validAdditionalImages.length >= colorIndex) {
-      return validAdditionalImages[colorIndex - 1];
-    }
-    return validMain;
-  };
+    const printLabel =
+      printType === "custom_logo"
+        ? (lang === "en" ? "Custom Logo Printing" : "طباعة شعار خاص")
+        : (lang === "en" ? "Plain (No Print)" : "سادة بدون طباعة");
 
-  const buildWhatsAppLink = () => {
-    const productUrl = `${SITE_URL}${urlPrefix}/catalog/${encodeURIComponent(product.id)}`;
-    const imageUrl = getColorImage();
+    const buildWhatsAppLink = () => {
+      const productUrl = `${SITE_URL}${urlPrefix}/catalog/${encodeURIComponent(product.id)}/`;
+      const greeting = lang === "en" ? "Hello, I would like to request a quote:\n" : "السلام عليكم، أريد طلب تسعيرة:\n";
 
-    const greeting = lang === "en"
-      ? "Hello, I would like to order:\n"
-      : "السلام عليكم، أريد طلب:\n";
-    const productLabel = lang === "en" ? "📦 Product:" : "📦 المنتج:";
-    const skuLabel = lang === "en" ? "🏷️ SKU:" : "🏷️ رمز المنتج (SKU):";
-    const imageLabel = lang === "en" ? "🖼️ Image:" : "🖼️ صورة المنتج:";
-    const detailsLabel = lang === "en" ? "Details:" : "التفاصيل:";
+      let msg = `${greeting}${productUrl}\n\n`;
+        msg += `${lang === "en" ? "📦 Product:" : "📦 المنتج:"} ${baseName}\n`;
+        msg += `${lang === "en" ? "🏷️ SKU:" : "🏷️ الكود (SKU):"} ${product.id}\n`;
+        msg += `${lang === "en" ? "🖨️ Type:" : "🖨️ النوع:"} ${printLabel}\n`;
+        msg += `${lang === "en" ? "🔢 Qty:" : "🔢 الكمية:"} ${quantity}\n`;
+        if (optionsSummary) {
+          msg += `${lang === "en" ? "📋 Options:" : "📋 الخيارات:"} ${optionsSummary}\n`;
+        }
+          if (displayImage) {
+            msg += `${lang === "en" ? "🖼️ Image:" : "🖼️ الصورة:"} ${displayImage}\n`;
+          }
+          return `https://wa.me/${phoneNumber}?text=${encodeURIComponent(msg)}`;
+        };
 
-    let msg = `${greeting}${productUrl}\n\n`;
-    msg += `${productLabel} ${dynamicName}\n`;
-    msg += `${skuLabel} ${dynamicSku}\n`;
-    if (imageUrl) {
-      msg += `${imageLabel} ${imageUrl}\n`;
-    }
-    if (Object.keys(selectedOptions).length > 0) {
-      msg += `\n${detailsLabel}\n`;
-      Object.entries(selectedOptions).forEach(([key, value]) => {
-        msg += `- ${key}: ${value}\n`;
-      });
-    }
-    const encodedMsg = encodeURIComponent(msg);
-    return `https://wa.me/${phoneNumber}?text=${encodedMsg}`;
-  };
+          const handleAddToQuoteCart = () => {
+            addToQuoteCart({
+              id: product.id,
+              name: baseName,
+              category: baseCategory,
+              image: displayImage,
+              quantity,
+              printType,
+              optionsSummary: optionsSummary || [dims, packing].filter(Boolean).join(" • ") || undefined,
+              lang,
+            });
+            setJustAdded(true);
+            setTimeout(() => setJustAdded(false), 1800);
+            openQuoteDrawer();
+          };
 
-  const getMarketingDescription = () => {
-    return lang === "en"
-      ? "Specially designed to meet the needs of restaurants and cafes. It professionally reflects your brand identity and features high quality that withstands intensive use, ensuring an excellent serving experience for your customers and raising their satisfaction level."
-      : "مصمم خصيصاً لتلبية احتياجات المطاعم والكافيهات. يعكس هوية علامتك التجارية بشكل احترافي، ويتميز بجودة عالية تتحمل الاستخدام المكثف، مما يضمن تجربة تقديم ممتازة لعملائك ويرفع من مستوى رضاهم.";
-  };
+          const backCatalogHref = `${urlPrefix}${isCatalog2 ? "/catalog2/" : "/catalog/"}`;
+          const catalogLabel = lang === "en"
+            ? (isCatalog2 ? "Wholesale Catalog" : "Main Catalog")
+            : (isCatalog2 ? "الكتالوج الثاني" : "الكتالوج الأساسي");
 
-  const displayImage =
-    activeImageIndex !== null && validAdditionalImages.length > activeImageIndex
-      ? validAdditionalImages[activeImageIndex]
-      : getColorImage();
-
-  const backCatalogHref = `${urlPrefix}${isCatalog2 ? "/catalog2" : "/catalog"}`;
-  const backToCatalogText = lang === "en"
-    ? (isCatalog2 ? "Back to Second Catalog" : (SITE_CONFIG.ui_en?.view_catalog || "Back to Catalog"))
-    : (isCatalog2 ? "العودة للكتالوج الثاني" : (SITE_CONFIG.ui?.view_catalog || "العودة للكتالوج"));
-
-  const noImageText = lang === "en" ? "No image available" : "لا توجد صورة";
-  const view3DText = lang === "en" ? "View 3D" : "عرض 3D";
-  const viewImagesText = lang === "en" ? "View Images" : "عرض الصور";
-  const forRestaurantsText = lang === "en" ? "🌟 For Restaurants & Cafes" : "🌟 لأصحاب المطاعم والكافيهات";
-  const quoteText = lang === "en"
-    ? (SITE_CONFIG.ui_en?.request_product_quote || "Request Quote")
-    : (SITE_CONFIG.ui?.request_product_quote || "طلب تسعيرة");
+          const quoteText = lang === "en"
+    ? (SITE_CONFIG.ui_en?.request_product_quote || "Order via WhatsApp")
+    : (SITE_CONFIG.ui?.request_product_quote || "طلب تسعيرة واتساب");
 
   const brandingTitle = lang === "en" ? "Printing & Branding Services" : "خدمات الطباعة والهوية البصرية";
   const brandingSubtitle = lang === "en" ? "Let your packaging tell your brand story" : "اجعل تغليفك يحكي قصة علامتك التجارية";
   const brandingDesc = lang === "en"
-    ? "Whether you need your logo printed in a simple, elegant single color, or want to implement a complete, consistent visual identity across all products (cups, bags, and boxes)... our team is ready to turn your vision into a professional reality that reflects the quality of your business and leaves an unforgettable impression on your customers."
-    : "سواءً كنت تحتاج إلى طباعة شعارك بلون واحد بسيط وأنيق، أو ترغب في تنفيذ هوية بصرية كاملة متناسقة على جميع المنتجات (الأكواب، الأكياس، والبوكسات).. فريقنا مستعد لتحويل رؤيتك إلى واقع احترافي يعكس جودة مشروعك ويترك انطباعاً لا يُنسى لدى عملائك.";
+    ?"Whether you need your logo printed in a simple, elegant single color, or want to implement a complete, consistent visual identity across all products (cups, bags, and boxes)... our team is ready to turn your vision into a professional reality."
+    : "سواءً كنت تحتاج إلى طباعة شعارك بلون واحد بسيط وأنيق، أو ترغب في تنفيذ هوية بصرية كاملة متناسقة على جميع المنتجات (الأكواب، الأكياس، والبوكسات).. فريقنا مستعد لتحويل رؤيتك إلى واقع احترافي يعكس جودة مشروعك.";
   const brandingBtn = lang === "en" ? "Inquire about printing & customization" : "استفسر عن الطباعة والتخصيص";
 
-  const mainThumb = getColorImage();
-
   return (
-    <div className="bg-neutral-50 min-h-screen pt-28 pb-20">
-      <div className="content-max-width px-5 md:px-10">
-        <a
-          href={backCatalogHref}
-          className="inline-flex items-center text-sm text-neutral-500 hover:text-primary-accent transition-colors mb-8"
-        >
-          <ChevronRight className={`w-4 h-4 ${lang === 'en' ? 'mr-1 rotate-180' : 'ml-1'}`} />
-          {backToCatalogText}
-        </a>
+        <div className="bg-neutral-50 min-h-screen pt-24 pb-28 md:pb-20">
+          <div className="content-max-width px-5 md:px-10" dir={lang === "en" ? "ltr" : "rtl"}>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-10 bg-white rounded-3xl p-6 shadow-sm border border-neutral-100">
-          {/* Gallery */}
-          <div className="space-y-4">
-            <div className="aspect-square bg-neutral-100 rounded-2xl overflow-hidden relative">
-              {show3D && product.model_3d ? (
-                <model-viewer
-                  src={product.model_3d}
-                  alt={baseName}
-                  auto-rotate
-                  camera-controls
-                  ar
-                  style={{ width: "100%", height: "100%" }}
-                />
-              ) : displayImage ? (
-                <img
-                  src={displayImage}
-                  alt={baseName}
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <div className="w-full h-full flex items-center justify-center text-neutral-400">
-                  {noImageText}
-                </div>
-              )}
-
-              {/* 3D Toggle Button */}
-              {product.model_3d && (
-                <button
-                  type="button"
-                  onClick={() => setShow3D(!show3D)}
-                  className={`absolute top-4 ${lang === "en" ? "left-4" : "right-4"} bg-white/90 backdrop-blur-sm p-3 rounded-xl shadow-sm hover:bg-white transition-colors z-10 flex items-center gap-2`}
-                >
-                  <Box className="w-5 h-5 text-primary-accent" />
-                  <span className="text-sm font-semibold text-primary-dark">
-                    {show3D ? viewImagesText : view3DText}
-                  </span>
-                </button>
-              )}
-            </div>
-
-            {(mainThumb || validAdditionalImages.length > 0) && (
-              <div className="grid grid-cols-5 gap-3">
-                {mainThumb && (
-                  <button
-                    type="button"
-                    className={`aspect-square rounded-xl overflow-hidden cursor-pointer border-2 transition-colors ${!show3D && activeImageIndex === null ? "border-primary-accent" : "border-transparent"}`}
-                    onClick={() => {
-                      setActiveImageIndex(null);
-                      setShow3D(false);
-                    }}
-                  >
-                    <img
-                      src={mainThumb}
-                      alt={baseName}
-                      className="w-full h-full object-cover"
-                    />
-                  </button>
+              {/* Visible Breadcrumb (matches BreadcrumbList JSON-LD 1-to-1) */}
+              <nav aria-label="Breadcrumb" className="mb-6 flex flex-wrap items-center gap-1.5 text-xs md:text-sm text-neutral-500">
+                <a href={lang === "en" ? "/en/" : "/"} className="hover:text-primary-accent transition-colors">
+                  {lang === "en" ? "Home" : "الرئيسية"}
+                </a>
+                <span>/</span>
+                <a href={backCatalogHref} className="hover:text-primary-accent transition-colors">
+                  {catalogLabel}
+                </a>
+                {categorySlug && (
+                  <>
+                    <span>/</span>
+                    <a href={`${urlPrefix}/category/${categorySlug}/`} className="hover:text-primary-accent transition-colors">
+                      {baseCategory}
+                    </a>
+                  </>
                 )}
+                <span>/</span>
+                <span className="text-primary-dark font-semibold line-clamp-1">{baseName}</span>
+              </nav>
 
-                {validAdditionalImages.map((img, i) => (
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 bg-white rounded-3xl p-5 md:p-8 shadow-sm border border-neutral-200/70">
+                {/* Gallery */}
+                    <div className="lg:col-span-6 space-y-4">
+                      <div className="aspect-square bg-neutral-100 rounded-2xl overflow-hidden relative group">
+                        {show3D && product.model_3d ? (
+                          <model-viewer
+                            src={product.model_3d}
+                            alt={baseName}
+                            auto-rotate
+                            camera-controls
+                            ar
+                            style={{ width: "100%", height: "100%" }}
+                          />
+                        ) : displayImage ? (
+                <>
+                  <img
+                    src={displayImage}
+                    alt={baseName}
+                    fetchPriority="high"
+                    className="w-full h-full object-contain bg-white cursor-zoom-in"
+                    onClick={() => setLightboxOpen(true)}
+                  />
                   <button
                     type="button"
-                    key={i}
-                    className={`aspect-square rounded-xl overflow-hidden cursor-pointer border-2 transition-colors ${!show3D && activeImageIndex === i ? "border-primary-accent" : "border-transparent"}`}
-                    onClick={() => {
-                      setActiveImageIndex(i);
-                      setShow3D(false);
-                    }}
+                    onClick={() => setLightboxOpen(true)}
+                    aria-label={lang === "en" ? "Zoom image" : "تكبير الصورة"}
+                    className={`absolute bottom-3 ${lang === "en" ? "right-3" : "left-3"} bg-primary-dark/80 hover:bg-primary-dark text-white px-3 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 backdrop-blur-sm transition-colors`}
                   >
-                    <img
-                      src={img}
-                      alt={`${baseName} - ${i + 1}`}
-                      loading="lazy"
-                      className="w-full h-full object-cover"
-                    />
+                    <ZoomIn className="w-4 h-4" />
+                    {lang === "en" ? "Zoom" : "تكبير"}
                   </button>
-                ))}
-              </div>
-            )}
+                </>
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center text-neutral-400">
+                            {lang === "en" ? "No image available" : "لا توجد صورة"}
+                          </div>
+                        )}
+
+                        {product.model_3d && (
+                          <button
+                            type="button"
+                            onClick={() => setShow3D(!show3D)}
+                            className={`absolute top-4 ${lang === "en" ? "left-4" : "right-4"} bg-white/90 backdrop-blur-sm p-3 rounded-xl shadow-sm hover:bg-white transition-colors z-10 flex items-center gap-2`}
+                          >
+                            <Box className="w-5 h-5 text-primary-accent" />
+                            <span className="text-sm font-semibold text-primary-dark">
+                              {show3D
+                                ? (lang === "en" ? "View Images" : "عرض الصور")
+                                : (lang === "en" ? "View 3D" : "عرض 3D")}
+                            </span>
+                          </button>
+                        )}
+                      </div>
+
+                            {
+                              galleryImages.length > 1 && (
+                                <div className="grid grid-cols-5 gap-2.5">
+                                  {galleryImages.map((img, i) => (
+                                    <button
+                                      type="button"
+                                      key={img}
+                                      onClick={() => {
+                                        setActiveImageIndex(i);
+                                        setShow3D(false);
+                                      }}
+                                      className={`aspect-square rounded-xl overflow-hidden cursor-pointer border-2 transition-colors bg-white ${!show3D && currentIdx === i ? "border-primary-accent" : "border-neutral-200 hover:border-neutral-300"
+                                        }`}
+                                    >
+                                      <img
+                                        src={img}
+                                        alt={`${baseName} - ${i + 1}`}
+                                        loading="lazy"
+                                        className="w-full h-full object-cover"
+                                      />
+                                    </button>
+                                  ))}
+                                </div>
+                              )
+                            }
           </div>
 
-          {/* Info */}
-          <div className="flex flex-col">
-            <span className="text-sm font-medium text-primary-accent mb-2">
-              {baseCategory}
-            </span>
-            <h1 className="text-3xl font-bold text-primary-dark mb-2">
-              {dynamicName}
-            </h1>
-            <div className="flex items-center gap-2 mb-4">
-              <span className="text-xs font-mono bg-neutral-100 text-neutral-500 px-2 py-1 rounded">
-                SKU: {dynamicSku}
-              </span>
-            </div>
+                            {/* Info & Order Builder */}
+                            <div className="lg:col-span-6 flex flex-col">
+                              <div className="flex flex-wrap items-center gap-2 mb-2">
+                                {categorySlug ? (
+                                  <a
+                                    href={`${urlPrefix}/category/${categorySlug}/`}
+                                    className="text-xs font-bold text-primary-accent bg-primary-accent/10 px-3 py-1 rounded-full hover:bg-primary-accent hover:text-white transition-colors"
+                                  >
+                                    {baseCategory}
+                                  </a>
+                                ) : (
+                                  <span className="text-xs font-bold text-primary-accent bg-primary-accent/10 px-3 py-1 rounded-full">
+                                    {baseCategory}
+                                  </span>
+                                )}
+                                <span className="text-xs font-mono bg-neutral-100 text-neutral-600 px-2.5 py-1 rounded-full">
+                                  SKU: {product.id}
+                                </span>
+                              </div>
 
-            <p className="text-neutral-600 mb-6 leading-relaxed" dir={lang === 'en' ? 'ltr' : 'rtl'}>
-              {baseDescription}
-            </p>
+                                <h1 className="text-2xl md:text-3xl font-extrabold text-primary-dark mb-3 leading-snug">
+                                  {baseName}
+                                </h1>
 
-            <div className="bg-primary-accent/10 p-5 rounded-2xl mb-8 border border-primary-accent/20">
-              <h3 className="font-semibold text-primary-dark mb-2 text-sm flex items-center gap-2">
-                {forRestaurantsText}
-              </h3>
-              <p className="text-sm text-neutral-700 leading-relaxed" dir={lang === 'en' ? 'ltr' : 'rtl'}>
-                {getMarketingDescription()}
-              </p>
-            </div>
+                                <p className="text-sm md:text-base text-neutral-600 mb-5 leading-relaxed">
+                                  {baseDescription}
+                                </p>
 
-            {/* Options */}
-            <div className="space-y-4 mb-10">
-              {optionsToUse &&
-                Object.entries(optionsToUse).map(([key, values]) => {
-                  if (!values || values.length === 0) return null;
-                  return (
-                    <div key={key}>
-                      <label className="block text-sm font-medium text-neutral-700 mb-2">
-                        {key}:
-                      </label>
-                      <select
-                        className={`w-full bg-white border border-neutral-300 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary-accent ${lang === 'en' ? 'text-left' : 'text-right'}`}
-                        value={selectedOptions[key] || ""}
-                        onChange={(e) =>
-                          handleOptionChange(key, e.target.value)
-                        }
-                      >
-                        {values.map((v) => (
-                          <option key={v} value={v}>
-                            {v}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  );
-                })}
-            </div>
+                                  {/* Structured Specs Table */}
+                                  <div className="bg-sand/70 border border-neutral-200/80 rounded-2xl p-4 mb-5">
+                                    <h2 className="text-xs font-bold text-warm-dark uppercase tracking-wider mb-3">
+                                      {lang === "en" ? "Product Specifications" : "مواصفات المنتج"}
+                                    </h2>
+                                    <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs md:text-sm">
+                                      <div className="flex items-center gap-2">
+                                        <Tag className="w-4 h-4 text-primary-accent flex-shrink-0" />
+                                        <dt className="text-neutral-500">{lang === "en" ? "Code:" : "الرمز:"}</dt>
+                                        <dd className="font-mono font-bold text-primary-dark">{product.id}</dd>
+                                      </div>
+                                      {dims && (
+                                        <div className="flex items-center gap-2">
+                                          <Ruler className="w-4 h-4 text-primary-accent flex-shrink-0" />
+                                          <dt className="text-neutral-500">{lang === "en" ? "Dimensions:" : "المقاس:"}</dt>
+                                          <dd className="font-semibold text-primary-dark">{dims}</dd>
+                                        </div>
+                                      )}
+                                      {packing && (
+                                        <div className="flex items-center gap-2">
+                                          <Package className="w-4 h-4 text-primary-accent flex-shrink-0" />
+                                          <dt className="text-neutral-500">{lang === "en" ? "Packing:" : "التعبئة:"}</dt>
+                                          <dd className="font-semibold text-primary-dark">{packing}</dd>
+                                        </div>
+                                      )}
+                                      <div className="flex items-center gap-2">
+                                        <Printer className="w-4 h-4 text-primary-accent flex-shrink-0" />
+                                        <dt className="text-neutral-500">{lang === "en" ? "Branding:" : "الطباعة:"}</dt>
+                                        <dd className="font-semibold text-primary-dark">
+                                          {lang === "en" ? "Plain or Custom Logo" : "سادة أو طباعة شعارك"}
+                                        </dd>
+                                      </div>
+                                    </dl>
+                                  </div>
 
-            {/* Contact Action */}
-            <div className="mt-auto pt-6 border-t border-neutral-100">
-              <a
-                href={buildWhatsAppLink()}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center justify-center gap-2 bg-[#25D366] hover:bg-[#1EBE5D] text-white py-3 px-4 rounded-xl text-lg font-bold transition-colors w-full"
-              >
-                <MessageCircle className="w-5 h-5" />{" "}
-                {quoteText}
-              </a>
-            </div>
-          </div>
+                                        {/* Dynamic Sheet Options */ }
+                                        {
+                                          optionsToUse && Object.values(optionsToUse).some((v) => v && v.length > 0) && (
+                                            <div className="space-y-3.5 mb-5">
+                                              {Object.entries(optionsToUse).map(([key, values]) => {
+                                                if (!values || values.length === 0) return null;
+                                                return (
+                                                  <div key={key}>
+                                                      <label className="block text-xs font-bold text-neutral-700 mb-1.5">
+                                                        {key}:
+                                                      </label>
+                                                      <select
+                                                        className={`w-full bg-white border border-neutral-300 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary-accent ${lang === "en" ? "text-left" : "text-right"
+                                                          }`}
+                                                        value={selectedOptions[key] || ""}
+                                                        onChange={(e) => handleOptionChange(key, e.target.value)}
+                                                      >
+                                                        {values.map((v) => (
+                                                          <option key={v} value={v}>
+                                                            {v}
+                                                          </option>
+                                                        ))}
+                                                      </select>
+                                                  </div>
+                                                );
+                                              })}
+                                            </div>
+                                          )
+                                        }
+
+                                        {/* Print Type & Quantity Selector */ }
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6">
+                                          <div>
+                                            <span className="block text-xs font-bold text-neutral-700 mb-1.5">
+                                              {lang === "en" ? "Print Option" : "خيار الطباعة"}
+                                            </span>
+                                            <div className="grid grid-cols-2 gap-1.5 p-1 bg-neutral-100 rounded-xl">
+                                              <button
+                                                type="button"
+                                                onClick={() => setPrintType("plain")}
+                                                className={`py-2 rounded-lg text-xs font-bold transition-colors ${printType === "plain"
+                                                    ? "bg-primary-dark text-white shadow-xs"
+                                                    : "text-neutral-600 hover:text-primary-dark"
+                                                  }`}
+                                              >
+                                                {lang === "en" ? "Plain Stock" : "سادة جاهز"}
+                                              </button>
+                                              <button
+                                                type="button"
+                                                onClick={() => setPrintType("custom_logo")}
+                                                className={`py-2 rounded-lg text-xs font-bold transition-colors ${printType === "custom_logo"
+                                                    ? "bg-primary-accent text-white shadow-xs"
+                                                    : "text-neutral-600 hover:text-primary-dark"
+                                                  }`}
+                                              >
+                                                {lang === "en" ? "Custom Logo" : "طباعة شعار"}
+                                              </button>
+                                            </div>
+                                          </div>
+
+                                          <div>
+                                            <label htmlFor="product-qty" className="block text-xs font-bold text-neutral-700 mb-1.5">
+                                              {lang === "en" ? "Estimated Qty (Cartons / Units)" : "الكمية المطلوبة (كرتون / وحدة)"}
+                                            </label>
+                                            <input
+                                              id="product-qty"
+                                              type="number"
+                                              min={1}
+                                              value={quantity}
+                                              onChange={(e) => setQuantity(Math.max(1, Number(e.target.value) || 1))}
+                                              className="w-full bg-white border border-neutral-300 rounded-xl px-4 py-2 text-sm font-bold text-primary-dark focus:outline-none focus:ring-2 focus:ring-primary-accent"
+                                            />
+                                          </div>
+                                        </div>
+
+                                          {/* Dual CTA Actions */}
+                                          <div className="mt-auto pt-5 border-t border-neutral-100 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                            <button
+                                              type="button"
+                                              onClick={handleAddToQuoteCart}
+                                              className="flex items-center justify-center gap-2 bg-primary-dark hover:bg-primary-accent text-white py-3.5 px-4 rounded-xl text-sm md:text-base font-bold transition-colors w-full"
+                                            >
+                                              {justAdded ? <Check className="w-5 h-5" /> : <ShoppingBag className="w-5 h-5" />}
+                                              {justAdded
+                                                ? (lang === "en" ? "Added to Basket" : "تمت الإضافة للسلة")
+                                                : (lang === "en" ? "Add to Quote Basket" : "أضف لسلة التسعيرة")}
+                                            </button>
+                                            <a
+                                              href={buildWhatsAppLink()}
+                                              target="_blank"
+                                              rel="noopener noreferrer"
+                                              className="flex items-center justify-center gap-2 bg-[#25D366] hover:bg-[#1EBE5D] text-white py-3.5 px-4 rounded-xl text-sm md:text-base font-bold transition-colors w-full"
+                                            >
+                                              <MessageCircle className="w-5 h-5" />
+                                              {quoteText}
+                                            </a>
+                                          </div>
+                                        </div>
         </div>
 
-        {/* Branding & Printing Service Banner */}
-        <div className="mt-16 bg-white rounded-3xl overflow-hidden shadow-sm border border-neutral-100 flex flex-col md:flex-row items-stretch">
-          <div className="w-full md:w-1/2 p-8 md:p-12 flex flex-col justify-center order-2 md:order-1">
-            <span className="text-sm font-bold text-primary-accent mb-3 block">{brandingTitle}</span>
-            <h2 className="text-2xl md:text-3xl font-bold text-primary-dark mb-4 leading-snug">
-              {brandingSubtitle}
-            </h2>
-            <p className="text-neutral-600 mb-8 leading-relaxed" dir={lang === 'en' ? 'ltr' : 'rtl'}>
-              {brandingDesc}
-            </p>
-            <a
-              href={buildWhatsAppLink()}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex w-fit items-center justify-center gap-2 bg-primary-dark hover:bg-primary-accent text-white py-3 px-8 rounded-xl font-semibold transition-colors"
-            >
-              {brandingBtn}
-            </a>
-          </div>
-          <div className="w-full md:w-1/2 order-1 md:order-2">
-            <img
-              src="/branding-mockup.jpg"
-              alt={brandingTitle}
-              loading="lazy"
-              className="w-full h-full object-cover min-h-[300px]"
-            />
-          </div>
-        </div>
-      </div>
-    </div>
-  );
+                                  {/* Related Products (UX + SEO Internal Linking) */}
+                                  {relatedProducts.length > 0 && (
+                                    <section className="mt-14">
+                                      <div className="flex items-center justify-between mb-6">
+                                        <h2 className="text-xl md:text-2xl font-bold text-primary-dark">
+                                          {lang === "en" ? "Related Products" : "منتجات مشابهة من نفس القسم"}
+                                        </h2>
+                                        {categorySlug && (
+                                          <a
+                                            href={`${urlPrefix}/category/${categorySlug}/`}
+                                            className="text-sm font-semibold text-primary-accent hover:underline"
+                                          >
+                                            {lang === "en" ? "View all in category" : "عرض كامل القسم"}
+                                          </a>
+                                        )}
+                                      </div>
+                                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                                        {relatedProducts.map((rel) => (
+                                          <ProductCard key={rel.id} product={rel} lang={lang} />
+                                        ))}
+                                      </div>
+                                    </section>
+                                  )}
+
+                                  {/* Branding & Printing Service Banner */}
+                                    <div className="mt-14 bg-white rounded-3xl overflow-hidden shadow-sm border border-neutral-100 flex flex-col md:flex-row items-stretch">
+                                      <div className="w-full md:w-1/2 p-8 md:p-12 flex flex-col justify-center order-2 md:order-1">
+                                        <span className="text-sm font-bold text-primary-accent mb-3 block">{brandingTitle}</span>
+                                        <h2 className="text-2xl md:text-3xl font-bold text-primary-dark mb-4 leading-snug">
+                                          {brandingSubtitle}
+                                        </h2>
+                                          <p className="text-neutral-600 mb-8 leading-relaxed">
+                                            {brandingDesc}
+                                          </p>
+                                          <a
+                                            href={buildWhatsAppLink()}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="inline-flex w-fit items-center justify-center gap-2 bg-primary-dark hover:bg-primary-accent text-white py-3 px-8 rounded-xl font-semibold transition-colors"
+                                          >
+                                            {brandingBtn}
+                                          </a>
+                                      </div>
+                                      <div className="w-full md:w-1/2 order-1 md:order-2">
+                                        <img
+                                          src="/branding-mockup.jpg"
+                                          alt={brandingTitle}
+                                          loading="lazy"
+                                          className="w-full h-full object-cover min-h-[280px]"
+                                        />
+                                      </div>
+                                    </div>
+                                  </div>
+
+                                  {/* Sticky Mobile CTA Bar */}
+                                  <div
+                                    className="md:hidden fixed bottom-0 left-0 right-0 z-[990] bg-white/95 backdrop-blur-md border-t border-neutral-200 px-4 py-3 grid grid-cols-2 gap-2.5 shadow-lg"
+                                    dir={lang === "en" ? "ltr" : "rtl"}
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={handleAddToQuoteCart}
+                                      className="flex items-center justify-center gap-1.5 bg-primary-dark text-white py-2.5 px-3 rounded-xl text-xs font-bold"
+                                    >
+                                      <ShoppingBag className="w-4 h-4" />
+                                      {lang === "en" ? "Add Quote" : "أضف للتسعيرة"}
+                                    </button>
+                                    <a
+                                      href={buildWhatsAppLink()}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="flex items-center justify-center gap-1.5 bg-[#25D366] text-white py-2.5 px-3 rounded-xl text-xs font-bold"
+                                    >
+                                      <MessageCircle className="w-4 h-4" />
+                                      {quoteText}
+                                    </a>
+                                  </div>
+
+                                  {/* Native <dialog closedby="any"> Fullscreen Image Lightbox */}
+                                  <dialog
+                                    ref={lightboxRef}
+                                    {...({ closedby: "any" } as Record<string, string>)}
+                                    aria-label={baseName}
+                                    className="ss-lightbox-dialog p-0 bg-transparent max-w-4xl w-[94vw] max-h-[90vh] overflow-visible border-0"
+                                  >
+                                    <div className="relative bg-white rounded-2xl overflow-hidden shadow-2xl">
+                                      <button
+                                        type="button"
+                                        onClick={() => setLightboxOpen(false)}
+                                        aria-label={lang === "en" ? "Close zoom" : "إغلاق التكبير"}
+                                        className="absolute top-3 right-3 z-20 bg-primary-dark/80 hover:bg-primary-dark text-white p-2 rounded-full"
+                                      >
+                                        <X className="w-5 h-5" />
+                                      </button>
+
+                                      {displayImage && (
+                                        <img
+                                          src={displayImage}
+                                          alt={baseName}
+                                          className="w-full max-h-[82vh] object-contain bg-white"
+                                        />
+                                      )}
+
+                                      {galleryImages.length > 1 && (
+                                        <>
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              setActiveImageIndex((currentIdx - 1 + galleryImages.length) % galleryImages.length)
+                                            }
+                                            aria-label="Previous image"
+                                            className="absolute left-3 top-1/2 -translate-y-1/2 bg-white/90 hover:bg-white text-primary-dark p-2.5 rounded-full shadow-md"
+                                          >
+                                            <ChevronLeft className="w-5 h-5" />
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={() => setActiveImageIndex((currentIdx + 1) % galleryImages.length)}
+                                            aria-label="Next image"
+                                            className="absolute right-3 top-1/2 -translate-y-1/2 bg-white/90 hover:bg-white text-primary-dark p-2.5 rounded-full shadow-md"
+                                          >
+                                            <ChevronRight className="w-5 h-5" />
+                                          </button>
+                                        </>
+                                      )}
+                                    </div>
+                                  </dialog>
+                                </div>
+                                );
 }

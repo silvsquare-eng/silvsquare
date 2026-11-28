@@ -3,55 +3,90 @@ import Layout from '@/layouts/Layout.astro';
 import { ProductDetailsPage } from '@/components/ProductDetailsPage';
 import catalogData from '@/data/catalog.json';
 import catalog2Data from '@/data/catalog2.json';
-import { buildProductBreadcrumbSchema } from '@/utils/seo';
+import { buildProductBreadcrumbSchema, buildProductSchema, SITE_URL } from '@/utils/seo';
+import { getCanonicalCategory } from '@/data/categories';
+import { extractDimensions, extractPacking, toCatalogSummary, type RawCatalogProduct } from '@/utils/catalogSummary';
 
 export async function getStaticPaths() {
-  const catalog2Ids = new Set(catalog2Data.map((p: any) => p?.id).filter(Boolean));
+  const catalog2Ids = new Set((catalog2Data as RawCatalogProduct[]).map((p) => p?.id).filter(Boolean));
   const seenIds = new Set<string>();
-  const allProducts = [...catalogData, ...catalog2Data].filter((product: any) => {
+  const allProducts = [...(catalogData as RawCatalogProduct[]), ...(catalog2Data as RawCatalogProduct[])].filter((product) => {
     if (!product?.id || seenIds.has(product.id)) return false;
     seenIds.add(product.id);
     return true;
   });
 
-  return allProducts.map((product: any) => ({
-    params: { id: product.id },
-    props: { product, isCatalog2: catalog2Ids.has(product.id) },
-  }));
+  // Pre-group by canonical category slug for O(1) related product lookup
+  const byCategory = new Map<string, RawCatalogProduct[]>();
+  for (const p of allProducts) {
+    const slug = getCanonicalCategory(p.category).slug;
+    if (!byCategory.has(slug)) byCategory.set(slug, []);
+    byCategory.get(slug)!.push(p);
+  }
+
+  return allProducts.map((product) => {
+    const canon = getCanonicalCategory(product.category);
+    const sameCat = (byCategory.get(canon.slug) || []).filter((p) => p.id !== product.id);
+    const relatedProducts = sameCat.slice(0, 4).map((p) => toCatalogSummary(p, 'ar'));
+    return {
+      params: { id: product.id },
+      props: {
+        product,
+        isCatalog2: catalog2Ids.has(product.id),
+        categorySlug: canon.slug,
+        categoryDisplayName: canon.ar,
+        dims: extractDimensions(product),
+        packing: extractPacking(product),
+        relatedProducts,
+      },
+    };
+  });
 }
 
-const { product, isCatalog2 } = Astro.props;
+const { product, isCatalog2, categorySlug, categoryDisplayName, dims, packing, relatedProducts } = Astro.props;
 const validImages = [product.main_image, ...(product.additional_images || [])].filter(
   (img: unknown): img is string =>
     typeof img === 'string' && (img.startsWith('http://') || img.startsWith('https://') || img.startsWith('/'))
 );
 
-const productSchema = {
-  "@context": "https://schema.org",
-  "@type": "Product",
-  "name": product.name,
-  "description": product.description,
-  "sku": product.id,
-  "image": validImages,
-  "brand": {
-    "@type": "Brand",
-    "name": "المربع الفضي | Silver Square"
-  }
-};
+const productUrl = `${SITE_URL}/catalog/${encodeURIComponent(product.id)}/`;
+
+const productSchema = buildProductSchema({
+  id: product.id,
+  name: product.name,
+  description: product.description,
+  category: categoryDisplayName,
+  images: validImages,
+  url: productUrl,
+  lang: 'ar',
+  dims,
+  packing,
+});
 
 const breadcrumbSchema = buildProductBreadcrumbSchema({
   lang: 'ar',
   isCatalog2,
   productId: product.id,
   productName: product.name,
+  categorySlug,
+  categoryName: categoryDisplayName,
 });
 ---
 
-<Layout 
-  title={`المربع الفضي | ${product.name}`} 
+<Layout
+  title={`المربع الفضي | ${product.name}`}
   description={product.description}
   ogImage={validImages[0]}
   structuredData={[productSchema, breadcrumbSchema]}
 >
-  <ProductDetailsPage product={product} isCatalog2={isCatalog2} client:load />
+  <ProductDetailsPage
+    product={product as any}
+    isCatalog2={isCatalog2}
+    categorySlug={categorySlug}
+    categoryDisplayName={categoryDisplayName}
+    dims={dims}
+    packing={packing}
+    relatedProducts={relatedProducts}
+    client:load
+  />
 </Layout>

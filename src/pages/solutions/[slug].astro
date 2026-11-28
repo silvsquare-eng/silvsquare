@@ -1,0 +1,147 @@
+---
+import Layout from '@/layouts/Layout.astro';
+import { ProductCard } from '@/components/ProductCard';
+import catalogData from '@/data/catalog.json';
+import catalog2Data from '@/data/catalog2.json';
+import { CITY_SOLUTIONS } from '@/data/pseo';
+import { CANONICAL_CATEGORIES, getCanonicalCategory, getCategoryBySlug } from '@/data/categories';
+import { toCatalogSummary, type RawCatalogProduct } from '@/utils/catalogSummary';
+import { buildCitySolutionSchema, buildFaqSchema } from '@/utils/seo';
+
+export async function getStaticPaths() {
+  const seen = new Set<string>();
+  const allProducts = [...(catalogData as RawCatalogProduct[]), ...(catalog2Data as RawCatalogProduct[])].filter((p) => {
+    if (!p?.id || seen.has(p.id)) return false;
+    seen.add(p.id);
+    return true;
+  });
+
+  return CITY_SOLUTIONS.map((city) => {
+    const featured = allProducts
+      .filter((p) => city.featuredCategories.includes(getCanonicalCategory(p.category).slug) && p.main_image)
+      .slice(0, 8)
+      .map((p) => toCatalogSummary(p, 'ar'));
+    return {
+      params: { slug: city.slug },
+      props: { city, featured },
+    };
+  });
+}
+
+const { city, featured } = Astro.props;
+const schemas = [
+  ...buildCitySolutionSchema({
+    lang: 'ar',
+    slug: city.slug,
+    name: city.headlineAr,
+    description: city.descAr,
+    cityName: city.cityAr,
+  }),
+  buildFaqSchema(city.faqsAr),
+];
+---
+
+<Layout title={city.titleAr} description={city.descAr} structuredData={schemas}>
+  <section class="bg-primary-dark text-white pt-32 pb-16">
+    <div class="content-max-width px-5 md:px-10" dir="rtl">
+      <nav aria-label="Breadcrumb" class="text-xs text-white/60 mb-4 flex gap-1.5">
+        <a href="/" class="hover:text-white">الرئيسية</a>
+        <span>/</span>
+        <span>حلول المدن</span>
+        <span>/</span>
+        <span class="text-secondary-warm">{city.cityAr}</span>
+      </nav>
+      <span class="inline-block text-xs font-bold bg-primary-accent/20 text-primary-accent px-3.5 py-1 rounded-full mb-4">
+        {city.regionAr} — مصنع المربع الفضي
+      </span>
+      <h1 class="text-3xl md:text-5xl font-black leading-tight mb-4 max-w-3xl">
+        {city.headlineAr}
+      </h1>
+      <p class="text-white/80 text-base md:text-lg max-w-2xl leading-relaxed mb-6">
+        {city.introAr}
+      </p>
+      <div class="inline-flex items-center gap-2 bg-white/10 border border-white/15 rounded-xl px-4 py-2.5 text-sm text-sand mb-8">
+        <span>🚚</span>
+        <span>{city.deliveryAr}</span>
+      </div>
+      <div class="flex flex-wrap gap-3">
+        <a href="/catalog/" class="btn-primary text-sm">تصفح الكتالوج الأساسي</a>
+        <a href="/catalog2/" class="px-6 py-3.5 rounded-button border border-white/30 text-white hover:bg-white hover:text-primary-dark font-semibold text-sm transition-colors">
+          تصفح الكتالوج الثاني (+1,260 منتج)
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Featured Categories for this City -->
+  <section class="bg-neutral-50 py-14">
+    <div class="content-max-width px-5 md:px-10" dir="rtl">
+      <h2 class="text-2xl font-bold text-primary-dark mb-5">الأقسام الأكثر طلباً في {city.cityAr}</h2>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-12">
+        {city.featuredCategories.map((slug) => {
+          const cat = getCategoryBySlug(slug);
+          if (!cat) return null;
+          return (
+            <a
+              href={`/category/${cat.slug}/`}
+              class="bg-white border border-neutral-200 rounded-2xl p-5 hover:border-primary-accent hover:shadow-md transition-all"
+            >
+              <h3 class="text-base font-bold text-primary-dark mb-1.5">{cat.ar}</h3>
+              <p class="text-xs text-neutral-500 line-clamp-2">{cat.seoDescAr}</p>
+            </a>
+          );
+        })}
+      </div>
+
+      <h2 class="text-2xl font-bold text-primary-dark mb-6">منتجات مختارة متوفرة للشحن إلى {city.cityAr}</h2>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mb-14">
+        {featured.map((prod) => (
+          <ProductCard product={prod} lang="ar" client:visible />
+        ))}
+      </div>
+
+      <!-- FAQs -->
+      <div class="bg-white border border-neutral-200 rounded-3xl p-6 md:p-8 mb-12">
+        <h2 class="text-2xl font-bold text-primary-dark mb-6">أسئلة شائعة عن التوريد إلى {city.cityAr}</h2>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+          {city.faqsAr.map((faq) => (
+            <div class="bg-sand/60 rounded-2xl p-5 border border-neutral-200/70">
+              <h3 class="text-base font-bold text-primary-dark mb-2">{faq.q}</h3>
+              <p class="text-sm text-neutral-600 leading-relaxed">{faq.a}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <!-- Cross-links to other Saudi Cities & Categories -->
+      <div class="space-y-6">
+        <div>
+          <h3 class="text-base font-bold text-primary-dark mb-3">مدن سعودية أخرى نخدمها</h3>
+          <div class="flex flex-wrap gap-2">
+            {CITY_SOLUTIONS.filter((c) => c.slug !== city.slug).map((c) => (
+              <a
+                href={`/solutions/${c.slug}/`}
+                class="px-3.5 py-2 rounded-xl bg-white border border-neutral-200 text-xs font-semibold text-neutral-700 hover:border-primary-accent hover:text-primary-accent transition-colors"
+              >
+                تغليف {c.cityAr}
+              </a>
+            ))}
+          </div>
+        </div>
+        <div>
+          <h3 class="text-base font-bold text-primary-dark mb-3">جميع أقسام الكتالوج</h3>
+          <div class="flex flex-wrap gap-2">
+            {CANONICAL_CATEGORIES.map((c) => (
+              <a
+                href={`/category/${c.slug}/`}
+                class="px-3.5 py-2 rounded-xl bg-white border border-neutral-200 text-xs font-medium text-neutral-600 hover:border-primary-accent hover:text-primary-accent transition-colors"
+              >
+                {c.ar}
+              </a>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</Layout>

@@ -1,32 +1,34 @@
 ---
 import Layout from '@/layouts/Layout.astro';
 import { CatalogPage } from '@/components/CatalogPage';
-import type { CatalogProductSummary } from '@/components/ProductCard';
 import catalog2Data from '@/data/catalog2.json';
 import { buildCollectionSchema, SITE_URL } from '@/utils/seo';
+import { buildCategoryCounts, toCatalogSummary, type RawCatalogProduct } from '@/utils/catalogSummary';
 
+const rawProducts = catalog2Data as RawCatalogProduct[];
 const pageTitle = 'المربع الفضي للتعبئة والتغليف | الكتالوج الثاني — حلول التغليف والطباعة بالجملة';
-const pageDescription = 'اكتشف الكتالوج الثاني من المربع الفضي للتعبئة والتغليف في الخبر والسعودية: تشكيلة موسعة من الأكواب المطبوعة، علب وبوكسات المطاعم، الأكياس الورقية والبلاستيكية، ومستلزمات الكافيهات بالجملة.';
+const pageDescription = 'اكتشف الكتالوج الثاني من المربع الفضي للتعبئة والتغليف في الخبر والسعودية: أكثر من 1,260 منتج من علب الهدايا والحلى والأكياس الورقية وكراتين الشحن بالجملة.';
 
-const catalog2Summary: CatalogProductSummary[] = catalog2Data.map((p) => ({
-  id: p.id,
-  name: p.name,
-  category: p.category,
-  description: p.description,
-  main_image: p.main_image,
-  additional_images: (p.additional_images || []).slice(0, 3),
-}));
+const initialProducts = rawProducts.slice(0, 24).map((p) => toCatalogSummary(p, 'ar'));
+const categoryCounts = buildCategoryCounts(rawProducts, 'ar');
 
 const collectionSchema = buildCollectionSchema({
   name: pageTitle,
   description: pageDescription,
   url: `${SITE_URL}/catalog2/`,
   lang: 'ar',
-  products: catalog2Summary,
+  products: rawProducts,
   basePath: '/catalog',
 });
 ---
 
 <Layout title={pageTitle} description={pageDescription} structuredData={collectionSchema}>
-  <CatalogPage products={catalog2Summary} isCatalog2 client:load />
+  <CatalogPage
+    initialProducts={initialProducts}
+    totalProductCount={rawProducts.length}
+    categoryCounts={categoryCounts}
+    dataEndpoint="/data/catalog2.json"
+    isCatalog2
+    client:load
+  />
 </Layout>

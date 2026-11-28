@@ -3,6 +3,7 @@ import { Header } from '@/components/Header';
 import { Footer } from '@/components/Footer';
 import { WhatsAppFAB } from '@/components/WhatsAppFAB';
 import { ContactModal } from '@/components/ContactModal';
+import { QuoteCartDrawer } from '@/components/QuoteCartDrawer';
 import { SITE_CONFIG } from '@/config/site';
 import '@/index.css';
 
@@ -39,6 +40,11 @@ const resolvedOgImage = ogImage ? new URL(ogImage, siteOrigin).href : new URL('/
 
 const repsMap = SITE_CONFIG.reps || {};
 const defaultWa = SITE_CONFIG.links?.whatsapp || '966542966582';
+
+const gscVerification =
+  (SITE_CONFIG.seo as Record<string, string | undefined>)?.gsc_verification ||
+  import.meta.env.PUBLIC_GSC_VERIFICATION ||
+  '';
 
 const orgSchema = {
   "@context": "https://schema.org",
@@ -112,6 +118,7 @@ const orgSchema = {
     <meta name="geo.region" content="SA-04" />
     <meta name="geo.placename" content="Al Khobar, Saudi Arabia" />
     <meta name="robots" content="index, follow" />
+    {gscVerification && <meta name="google-site-verification" content={gscVerification} />}
     <link rel="canonical" href={canonicalUrl} />
     <link rel="alternate" hreflang="ar" href={arUrl} />
     <link rel="alternate" hreflang="en" href={enUrl} />
@@ -271,6 +278,7 @@ const orgSchema = {
       <Footer lang={lang} client:idle />
       <WhatsAppFAB lang={lang} client:idle />
       <ContactModal lang={lang} client:load />
+      <QuoteCartDrawer lang={lang} client:idle />
     </div>
   </body>
 </html>

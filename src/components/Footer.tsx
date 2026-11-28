@@ -1,6 +1,8 @@
 import { Phone, ShieldCheck, FileText, Mail, MapPin } from 'lucide-react';
 import { SITE_CONFIG } from '@/config/site';
 import { useRepNumber } from '@/hooks/useRepNumber';
+import { CANONICAL_CATEGORIES } from '@/data/categories';
+import { CITY_SOLUTIONS } from '@/data/pseo';
 
 export function Footer({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
   const phoneNumber = useRepNumber();
@@ -176,6 +178,42 @@ export function Footer({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
             <p className="text-caption text-warm-dark mt-4" dir={lang === 'en' ? 'ltr' : 'rtl'}>
               &copy; {currentYear} {lang === 'en' ? "Silver Square" : SITE_CONFIG.brand.name}. {allRightsReserved}
             </p>
+          </div>
+        </div>
+
+        {/* SEO Internal Linking Hub: Categories & Saudi Cities */}
+        <div className="mt-10 pt-8 border-t border-white/10 grid grid-cols-1 md:grid-cols-2 gap-6" dir={lang === 'en' ? 'ltr' : 'rtl'}>
+          <div>
+            <h4 className="text-xs font-bold uppercase tracking-wider text-secondary-warm mb-3">
+              {lang === 'en' ? 'Packaging Categories' : 'أقسام التغليف والمنتجات'}
+            </h4>
+            <div className="flex flex-wrap gap-2">
+              {CANONICAL_CATEGORIES.map((cat) => (
+                <a
+                  key={cat.slug}
+                  href={`${lang === 'en' ? '/en' : ''}/category/${cat.slug}/`}
+                  className="text-xs text-muted-text hover:text-white bg-white/[0.04] hover:bg-white/[0.1] px-2.5 py-1 rounded-lg transition-colors"
+                >
+                  {lang === 'en' ? cat.en : cat.ar}
+                </a>
+              ))}
+            </div>
+          </div>
+          <div>
+            <h4 className="text-xs font-bold uppercase tracking-wider text-secondary-warm mb-3">
+              {lang === 'en' ? 'Saudi Cities We Serve' : 'التوريد لمدن المملكة'}
+            </h4>
+            <div className="flex flex-wrap gap-2">
+              {CITY_SOLUTIONS.map((city) => (
+                <a
+                  key={city.slug}
+                  href={`${lang === 'en' ? '/en' : ''}/solutions/${city.slug}/`}
+                  className="text-xs text-muted-text hover:text-white bg-white/[0.04] hover:bg-white/[0.1] px-2.5 py-1 rounded-lg transition-colors"
+                >
+                  {lang === 'en' ? city.cityEn : `تغليف ${city.cityAr}`}
+                </a>
+              ))}
+            </div>
           </div>
         </div>
 

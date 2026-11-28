@@ -10,6 +10,7 @@
     "build:local": "astro check && astro build",
     "preview": "astro preview",
     "sync": "node scripts/sync.js",
+    "indexnow": "node scripts/indexnow.js",
     "lint": "eslint src"
   },
   "overrides": {
