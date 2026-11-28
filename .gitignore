@@ -23,5 +23,6 @@ dist-ssr
 *.sln
 *.sw?
 .astro/
+exports/
 src/data/settings.json
 src/data/catalog.json

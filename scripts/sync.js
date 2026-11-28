@@ -96,12 +96,29 @@ function mapRecordsToProducts(records, recordsEn, existingById, standardFields) 
     const optionImages = {};
     const linkedOptions = {};
     
-    // Process Arabic / Default Row
+    // Parse unified option_images column (format: "Option Name=https://... | Option 2=https://..." or newline-separated)
+    const rawOptionImages = row['option_images'] || row['صور_الخيارات'] || '';
+    if (rawOptionImages) {
+      const entries = rawOptionImages.split(/[\n|]/);
+      for (const entry of entries) {
+        const eqIdx = entry.indexOf('=');
+        if (eqIdx > 0) {
+          const optKey = entry.slice(0, eqIdx).trim();
+          const optUrl = entry.slice(eqIdx + 1).trim();
+          if (optKey && (optUrl.startsWith('http://') || optUrl.startsWith('https://') || optUrl.startsWith('/'))) {
+            optionImages[optKey] = optUrl;
+            if (!extraImages.includes(optUrl)) extraImages.push(optUrl);
+          }
+        }
+      }
+    }
+
+    // Process Arabic / Default Row (supports both unified schema and legacy صورة_* / image_* columns)
     for (const key of Object.keys(row)) {
       if (key.startsWith('image_') || key.startsWith('صورة_')) {
         const val = row[key] ? row[key].trim() : '';
-        if (val !== '') {
-          extraImages.push(val);
+        if (val !== '' && (val.startsWith('http://') || val.startsWith('https://') || val.startsWith('/'))) {
+          if (!extraImages.includes(val)) extraImages.push(val);
           const suffix = key.replace(/^(image_|صورة_)/, '').trim();
           if (isNaN(Number(suffix)) && suffix !== '') {
             optionImages[suffix] = val;
@@ -216,10 +233,11 @@ async function syncCatalog(csvData, csvDataEn, csvData2, csvData2En) {
   } catch (e) {}
 
   const standardFields = [
-    'id', 'name', 'name_en', 'category', 'category_en',
+    'id', 'factory_sku', 'supplier_sku', 'كود_المصنع',
+    'name', 'name_en', 'category', 'category_en',
     'description', 'description_en', 'base_price', 'main_image',
-    'model_3d', 'additional_images', 'skus', 'ربط', 'link',
-    'الكتالوج', 'catalog',
+    'model_3d', 'additional_images', 'option_images', 'صور_الخيارات',
+    'skus', 'ربط', 'link', 'الكتالوج', 'catalog',
     ...ignoredColumns
   ];
 
