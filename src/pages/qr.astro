@@ -1,35 +1,27 @@
 ---
-import { SITE_CONFIG } from '@/config/site';
+import { SITE_CONFIG, normalizeSaudiPhone } from '@/config/site';
 
 const repsFromSettings = SITE_CONFIG.reps || {};
-const defaultSalesTeam = [
-  { id: 'busultan', name: 'فريق المبيعات', role: 'مستشار المبيعات', initial: 'س', phone: '966548008247' },
-  { id: 'buamer', name: 'فريق المبيعات', role: 'مستشار المبيعات', initial: 'ع', phone: '966546101912' },
-  { id: 'buabdullah', name: 'فريق المبيعات', role: 'مستشار المبيعات', initial: 'ع', phone: '966542966582' },
-  { id: 'omar', name: 'فريق المبيعات', role: 'مستشار المبيعات', initial: 'ع', phone: '966599297877' },
-];
+const managementKey = 'bumohamed';
 
-const mergedMap = new Map<string, { id: string; name: string; role: string; initial: string; phone: string }>();
-for (const member of defaultSalesTeam) {
-  mergedMap.set(member.id.toLowerCase(), member);
-}
-for (const [rawKey, rawPhone] of Object.entries(repsFromSettings)) {
-  const id = rawKey.trim();
-  const phone = String(rawPhone || '').replace(/\D/g, '');
-  if (!id || !phone || id.toLowerCase() === 'bumohamed') continue;
-  const existing = mergedMap.get(id.toLowerCase());
-  mergedMap.set(id.toLowerCase(), {
-    id,
-    name: existing?.name || 'فريق المبيعات',
-    role: existing?.role || 'مستشار المبيعات',
-    initial: existing?.initial || 'م',
-    phone: phone.startsWith('05') && phone.length === 10 ? `966${phone.slice(1)}` : phone,
-  });
-}
+const salesTeam = Object.entries(repsFromSettings)
+  .map(([rawKey, rawPhone]) => {
+    const id = rawKey.trim();
+    const phone = normalizeSaudiPhone(String(rawPhone || ''));
+    return {
+      id,
+      name: 'فريق المبيعات',
+      role: 'مستشار المبيعات',
+      initial: 'م',
+      phone,
+    };
+  })
+  .filter((rep) => rep.id && rep.phone && rep.id.toLowerCase() !== managementKey);
 
-const salesTeam = Array.from(mergedMap.values());
-const managementPhone = String(repsFromSettings['bumohamed'] || '966546602454').replace(/\D/g, '');
-const siteOrigin = Astro.site ? Astro.site.origin : 'https://silvsquaresa.pages.dev';
+const managementPhone = normalizeSaudiPhone(
+  String(repsFromSettings[managementKey] || SITE_CONFIG.links?.phone || '966546602454')
+);
+const siteOrigin = Astro.site ? Astro.site.origin : 'https://catalog.silvsquare.com';
 ---
 
 <!doctype html>
@@ -399,7 +391,7 @@ const siteOrigin = Astro.site ? Astro.site.origin : 'https://silvsquaresa.pages.
     <section>
       <h2 class="section-title">حسابات التواصل</h2>
       <div class="social-grid">
-        <a class="social-btn" href="/" target="_blank" rel="noopener">
+        <a id="website-link-btn" class="social-btn" href="/" target="_blank" rel="noopener">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="12" cy="12" r="10"></circle>
             <line x1="2" y1="12" x2="22" y2="12"></line>
@@ -457,11 +449,37 @@ const siteOrigin = Astro.site ? Astro.site.origin : 'https://silvsquaresa.pages.
 
   <script is:inline define:vars={{ salesTeam }}>
     (function () {
+      function normalizePhone(phone) {
+        var cleaned = String(phone || '').replace(/\D/g, '');
+        if (cleaned.indexOf('00') === 0) cleaned = cleaned.slice(2);
+        if (cleaned.indexOf('05') === 0 && cleaned.length === 10) cleaned = '966' + cleaned.slice(1);
+        else if (cleaned.indexOf('5') === 0 && cleaned.length === 9) cleaned = '966' + cleaned;
+        return cleaned;
+      }
+
       var params = new URLSearchParams(window.location.search);
-      var repId = (params.get('rep') || '').trim();
+      var repId = (
+        params.get('rep') ||
+        params.get('phone') ||
+        params.get('wa') ||
+        params.get('num') ||
+        params.get('id') ||
+        ''
+      ).trim();
+
+      if (!repId && window.location.search.length > 1) {
+        params.forEach(function (val, key) {
+          var cleanKey = key ? key.trim() : '';
+          if (!repId && !val && cleanKey && ['cat', 'catalog', 'type'].indexOf(cleanKey.toLowerCase()) === -1) {
+            repId = cleanKey;
+          }
+        });
+      }
+
       if (!repId) return;
 
       var lower = repId.toLowerCase();
+      var normalizedInput = normalizePhone(repId);
       var cards = document.querySelectorAll('#sales-grid .contact-card');
       var matched = null;
 
@@ -472,35 +490,48 @@ const siteOrigin = Astro.site ? Astro.site.origin : 'https://silvsquaresa.pages.
         }
       }
 
-      if (matched) {
-        cards.forEach(function (card) {
-          var id = (card.getAttribute('data-rep-id') || '').toLowerCase();
-          if (id !== lower) card.style.display = 'none';
-        });
-        var stickySales = document.getElementById('sticky-sales-btn');
-        if (stickySales) stickySales.href = 'https://wa.me/' + matched.phone;
-      } else {
-        var digits = repId.replace(/\D/g, '');
-        if (digits.length >= 9 && digits.length <= 15) {
-          if (digits.indexOf('05') === 0 && digits.length === 10) digits = '966' + digits.slice(1);
-          cards.forEach(function (card, idx) {
-            if (idx > 0) {
-              card.style.display = 'none';
-            } else {
-              var wa = card.querySelector('.btn-whatsapp');
-              var call = card.querySelector('.btn-call');
-              if (wa) wa.href = 'https://wa.me/' + digits;
-              if (call) call.href = 'tel:+' + digits;
-            }
-          });
-          var stickyBtn = document.getElementById('sticky-sales-btn');
-          if (stickyBtn) stickyBtn.href = 'https://wa.me/' + digits;
+      if (!matched && normalizedInput.length >= 9) {
+        for (var j = 0; j < salesTeam.length; j++) {
+          var repPhone = normalizePhone(salesTeam[j].phone);
+          if (repPhone === normalizedInput || repPhone.slice(-normalizedInput.length) === normalizedInput) {
+            matched = salesTeam[j];
+            break;
+          }
         }
       }
 
-      localStorage.setItem('sales_rep', repId);
+      if (matched) {
+        var matchedLower = matched.id.toLowerCase();
+        cards.forEach(function (card) {
+          var id = (card.getAttribute('data-rep-id') || '').toLowerCase();
+          if (id !== matchedLower) card.style.display = 'none';
+        });
+        var stickySales = document.getElementById('sticky-sales-btn');
+        if (stickySales) stickySales.href = 'https://wa.me/' + matched.phone;
+      } else if (normalizedInput.length >= 9 && normalizedInput.length <= 15) {
+        cards.forEach(function (card, idx) {
+          if (idx > 0) {
+            card.style.display = 'none';
+          } else {
+            var wa = card.querySelector('.btn-whatsapp');
+            var call = card.querySelector('.btn-call');
+            if (wa) wa.href = 'https://wa.me/' + normalizedInput;
+            if (call) call.href = 'tel:+' + normalizedInput;
+          }
+        });
+        var stickyBtn = document.getElementById('sticky-sales-btn');
+        if (stickyBtn) stickyBtn.href = 'https://wa.me/' + normalizedInput;
+      }
+
+      try {
+        localStorage.setItem('sales_rep', repId);
+      } catch (e) {}
+
+      var encodedRep = encodeURIComponent(repId);
       var catBtn = document.getElementById('catalog-link-btn');
-      if (catBtn) catBtn.href = '/catalog?rep=' + encodeURIComponent(repId);
+      if (catBtn) catBtn.href = '/catalog?rep=' + encodedRep;
+      var webBtn = document.getElementById('website-link-btn');
+      if (webBtn) webBtn.href = '/?rep=' + encodedRep;
     })();
   </script>
 </body>
