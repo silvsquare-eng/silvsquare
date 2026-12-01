@@ -17,6 +17,9 @@ interface ValidatedCoupon {
   value: number;
   minOrder?: number;
   maxDiscount?: number;
+  includedProducts?: string[];
+  includedCategories?: string[];
+  excludedProducts?: string[];
   label?: string;
   note?: string;
   expiresAt?: string;
@@ -61,6 +64,18 @@ function parseNumber(raw?: string): number | null {
   return Number.isFinite(num) ? Math.round(num * 100) / 100 : null;
 }
 
+function parseList(raw?: string): string[] {
+  if (!raw || !raw.trim()) return [];
+  const trimmed = raw.trim();
+  if (['الكل', 'جميع المنتجات', 'كل المنتجات', 'all', '*'].includes(trimmed.toLowerCase())) {
+    return [];
+  }
+  return trimmed
+    .split(/[,،|\n]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
 function parseBool(raw?: string, defaultVal = true): boolean {
   if (raw === undefined || raw === null || raw.trim() === '') return defaultVal;
   const v = raw.trim().toLowerCase();
@@ -84,7 +99,6 @@ function parseCouponType(raw?: string): CouponType {
 function isExpiredInRiyadh(rawDate?: string): boolean {
   if (!rawDate || !rawDate.trim()) return false;
   const cleaned = normalizeDigits(rawDate.trim()).replace(/\//g, '-');
-  // Support YYYY-MM-DD (valid until end of day in Riyadh UTC+3)
   const ymd = cleaned.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
   let expiryMs: number;
   if (ymd) {
@@ -278,14 +292,17 @@ async function handleCouponValidation(codeRaw: string, env: Env): Promise<Respon
   const rows = parseCSV(csvText);
 
   for (const row of rows) {
-    const rowCode = pick(row, ['code', 'coupon', 'coupon_code', 'الكود', 'كود', 'كود_الخصم', 'الكوبون'])
+    const rowCode = pick(row, [
+      'الكود', 'كود', 'كود الخصم', 'كود_الخصم', 'الكوبون',
+      'code', 'coupon', 'coupon_code',
+    ])
       .trim()
       .toUpperCase();
     if (!rowCode || rowCode.startsWith('#') || rowCode.startsWith('---')) continue;
     if (rowCode !== cleanCode) continue;
 
     const active = parseBool(
-      pick(row, ['active', 'enabled', 'status', 'مفعل', 'مفعّل', 'فعال', 'فعّال', 'الحالة']),
+      pick(row, ['الحالة', 'مفعل', 'مفعّل', 'فعال', 'فعّال', 'active', 'enabled', 'status']),
       true
     );
     if (!active) {
@@ -297,7 +314,10 @@ async function handleCouponValidation(codeRaw: string, env: Env): Promise<Respon
       });
     }
 
-    const expiresAt = pick(row, ['expires_at', 'expiry', 'expires', 'تاريخ_الانتهاء', 'الانتهاء', 'ينتهي']);
+    const expiresAt = pick(row, [
+      'تاريخ الانتهاء', 'تاريخ_الانتهاء', 'الانتهاء', 'ينتهي',
+      'expires_at', 'expiry', 'expires',
+    ]);
     if (isExpiredInRiyadh(expiresAt)) {
       return jsonResponse({
         valid: false,
@@ -307,8 +327,12 @@ async function handleCouponValidation(codeRaw: string, env: Env): Promise<Respon
       });
     }
 
-    const type = parseCouponType(pick(row, ['type', 'discount_type', 'النوع', 'نوع_الخصم']));
-    const value = parseNumber(pick(row, ['value', 'discount', 'amount', 'القيمة', 'الخصم', 'قيمة_الخصم']));
+    const type = parseCouponType(
+      pick(row, ['نوع الخصم', 'نوع_الخصم', 'النوع', 'type', 'discount_type'])
+    );
+    const value = parseNumber(
+      pick(row, ['قيمة الخصم', 'قيمة_الخصم', 'القيمة', 'الخصم', 'value', 'discount', 'amount'])
+    );
     if (value === null || value <= 0 || (type === 'percent' && value > 100)) {
       return jsonResponse({
         valid: false,
@@ -318,11 +342,39 @@ async function handleCouponValidation(codeRaw: string, env: Env): Promise<Respon
       });
     }
 
-    const minOrder = parseNumber(pick(row, ['min_order', 'min', 'minimum', 'الحد_الأدنى', 'الحد الأدنى'])) ?? undefined;
+    const minOrder =
+      parseNumber(pick(row, ['الحد الأدنى', 'الحد_الأدنى', 'الحد الادنى', 'min_order', 'min', 'minimum'])) ??
+      undefined;
     const maxDiscount =
-      parseNumber(pick(row, ['max_discount', 'max', 'cap', 'الحد_الأقصى', 'الحد الأقصى'])) ?? undefined;
-    const label = pick(row, ['label', 'title', 'name', 'الاسم', 'العنوان', 'الوصف']) || undefined;
-    const note = pick(row, ['note', 'notes', 'ملاحظة', 'ملاحظات']) || undefined;
+      parseNumber(pick(row, ['سقف الخصم', 'سقف_الخصم', 'الحد الأقصى', 'الحد_الأقصى', 'الحد الاقصى', 'max_discount', 'max', 'cap'])) ??
+      undefined;
+
+    const includedProducts = parseList(
+      pick(row, [
+        'المنتجات المشمولة', 'المنتجات_المشمولة', 'المنتجات', 'أكواد المنتجات',
+        'included_products', 'products', 'skus',
+      ])
+    ).map((s) => s.toUpperCase());
+
+    const includedCategories = parseList(
+      pick(row, [
+        'الأقسام المشمولة', 'الأقسام_المشمولة', 'الاقسام المشمولة', 'الأقسام', 'الاقسام',
+        'included_categories', 'categories',
+      ])
+    );
+
+    const excludedProducts = parseList(
+      pick(row, [
+        'المنتجات المستثناة', 'المنتجات_المستثناة', 'المستثناة', 'استثناء منتجات',
+        'excluded_products', 'exclude_products', 'excluded',
+      ])
+    ).map((s) => s.toUpperCase());
+
+    const label =
+      pick(row, ['اسم الحملة', 'اسم_الحملة', 'العنوان', 'الاسم', 'الوصف', 'label', 'title', 'name']) ||
+      undefined;
+    const note =
+      pick(row, ['ملاحظات', 'ملاحظة', 'note', 'notes']) || undefined;
 
     const coupon: ValidatedCoupon = {
       code: rowCode,
@@ -330,6 +382,9 @@ async function handleCouponValidation(codeRaw: string, env: Env): Promise<Respon
       value,
       ...(minOrder && minOrder > 0 ? { minOrder } : {}),
       ...(maxDiscount && maxDiscount > 0 ? { maxDiscount } : {}),
+      ...(includedProducts.length > 0 ? { includedProducts } : {}),
+      ...(includedCategories.length > 0 ? { includedCategories } : {}),
+      ...(excludedProducts.length > 0 ? { excludedProducts } : {}),
       ...(label ? { label } : {}),
       ...(note ? { note } : {}),
       ...(expiresAt ? { expiresAt } : {}),

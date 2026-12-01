@@ -20,7 +20,13 @@ import { SITE_CONFIG, getCatalog2Label } from "@/config/site";
 import { useRepNumber } from "@/hooks/useRepNumber";
 import { SITE_URL } from "@/utils/seo";
 import { addToQuoteCart, openQuoteDrawer, useQuoteCart, type PrintType } from "@/stores/quoteCart";
-import { calculateCouponDiscount, describeCoupon, formatSAR, parsePrice } from "@/utils/pricing";
+import {
+  calculateCouponDiscount,
+  describeCoupon,
+  formatSAR,
+  isItemEligibleForCoupon,
+  parsePrice,
+} from "@/utils/pricing";
 
 export interface DetailedProduct extends Product {
   rating?: number;
@@ -217,7 +223,17 @@ export function ProductDetailsPage({
 
     const unitPrice = parsePrice(product.base_price);
     const lineSubtotal = unitPrice !== null ? Math.round(unitPrice * quantity * 100) / 100 : 0;
-    const priceCalc = unitPrice !== null ? calculateCouponDiscount(lineSubtotal, appliedCoupon) : null;
+    const itemEligibleForCoupon = isItemEligibleForCoupon(
+      {
+        id: product.id,
+        category: product.category,
+        categoryEn: product.category_en,
+        categoryDisplay: baseCategory,
+      },
+      appliedCoupon
+    );
+    const activeItemCoupon = itemEligibleForCoupon ? appliedCoupon : null;
+    const priceCalc = unitPrice !== null ? calculateCouponDiscount(lineSubtotal, activeItemCoupon) : null;
 
     const buildWhatsAppLink = () => {
       const productUrl = `${SITE_URL}${urlPrefix}/catalog/${encodeURIComponent(product.id)}/`;
@@ -232,8 +248,8 @@ export function ProductDetailsPage({
           msg += `${lang === "en" ? "💰 Unit Price:" : "💰 سعر الوحدة:"} ${formatSAR(unitPrice, lang)}\n`;
           msg += `${lang === "en" ? "🧾 Subtotal:" : "🧾 الإجمالي قبل الخصم:"} ${formatSAR(lineSubtotal, lang)}\n`;
         }
-        if (appliedCoupon) {
-          msg += `${lang === "en" ? "🎟️ Coupon:" : "🎟️ كود الخصم:"} ${appliedCoupon.code} (${describeCoupon(appliedCoupon, lang)})\n`;
+        if (activeItemCoupon) {
+          msg += `${lang === "en" ? "🎟️ Coupon:" : "🎟️ كود الخصم:"} ${activeItemCoupon.code} (${describeCoupon(activeItemCoupon, lang)})\n`;
           if (priceCalc && priceCalc.discount > 0) {
             msg += `${lang === "en" ? "✨ Discount:" : "✨ قيمة الخصم:"} -${formatSAR(priceCalc.discount, lang)}\n`;
             msg += `${lang === "en" ? "✅ Est. Total:" : "✅ الإجمالي بعد الخصم:"} ${formatSAR(priceCalc.finalTotal, lang)}\n`;
@@ -441,24 +457,33 @@ export function ProductDetailsPage({
                                         </span>
                                       )}
                                     </div>
-                                    {appliedCoupon && (
+                                    {activeItemCoupon ? (
                                       <div className="inline-flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 text-emerald-800 px-3 py-1.5 rounded-xl text-xs font-bold">
                                         <Ticket className="w-4 h-4 flex-shrink-0" />
-                                        <span>{appliedCoupon.code}</span>
+                                        <span>{activeItemCoupon.code}</span>
                                         <span>•</span>
-                                        <span>{describeCoupon(appliedCoupon, lang)}</span>
+                                        <span>{describeCoupon(activeItemCoupon, lang)}</span>
                                       </div>
-                                    )}
+                                    ) : appliedCoupon ? (
+                                      <div className="inline-flex items-center gap-1.5 bg-neutral-100 border border-neutral-200 text-neutral-600 px-3 py-1.5 rounded-xl text-xs font-medium">
+                                        <Ticket className="w-4 h-4 flex-shrink-0" />
+                                        <span>
+                                          {lang === "en"
+                                            ? `Coupon ${appliedCoupon.code} does not apply to this item`
+                                            : `كوبون ${appliedCoupon.code} لا يشمل هذا المنتج`}
+                                        </span>
+                                      </div>
+                                    ) : null}
                                   </div>
                                 )}
 
-                                {unitPrice === null && appliedCoupon && (
+                                {unitPrice === null && activeItemCoupon && (
                                   <div className="mb-4 px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
                                     <Ticket className="w-4 h-4 flex-shrink-0" />
                                     <span>
                                       {lang === "en"
-                                        ? `Coupon ${appliedCoupon.code} (${describeCoupon(appliedCoupon, "en")}) is active and will be included in your WhatsApp quote.`
-                                        : `كوبون ${appliedCoupon.code} (${describeCoupon(appliedCoupon, "ar")}) مفعّل وسيُضاف تلقائياً لطلب التسعيرة.`}
+                                        ? `Coupon ${activeItemCoupon.code} (${describeCoupon(activeItemCoupon, "en")}) is active and will be included in your WhatsApp quote.`
+                                        : `كوبون ${activeItemCoupon.code} (${describeCoupon(activeItemCoupon, "ar")}) مفعّل وسيُضاف تلقائياً لطلب التسعيرة.`}
                                     </span>
                                   </div>
                                 )}

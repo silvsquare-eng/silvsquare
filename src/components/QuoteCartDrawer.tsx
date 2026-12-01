@@ -3,7 +3,13 @@ import { X, Trash2, ShoppingBag, MessageCircle, Plus, Minus, Ticket, Loader2, Ch
 import { useQuoteCart } from '@/stores/quoteCart';
 import { useRepNumber } from '@/hooks/useRepNumber';
 import { SITE_URL } from '@/utils/seo';
-import { calculateCouponDiscount, describeCoupon, formatSAR } from '@/utils/pricing';
+import {
+  calculateCouponDiscount,
+  describeCoupon,
+  formatSAR,
+  isCouponTargeted,
+  isItemEligibleForCoupon,
+} from '@/utils/pricing';
 
 export function QuoteCartDrawer({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
   const {
@@ -78,28 +84,38 @@ export function QuoteCartDrawer({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
     };
   }, [closeQuoteDrawer]);
 
-  const { pricedSubtotal, pricedCount, unpricedCount } = useMemo(() => {
+  const { pricedSubtotal, eligibleSubtotal, pricedCount, unpricedCount, eligibleItemCount } = useMemo(() => {
     let subtotal = 0;
+    let eligible = 0;
     let priced = 0;
     let unpriced = 0;
+    let eligibleCount = 0;
     for (const item of items) {
+      const itemEligible = isItemEligibleForCoupon({ id: item.id, category: item.category }, appliedCoupon);
+      if (itemEligible) eligibleCount++;
       if (typeof item.unitPrice === 'number' && Number.isFinite(item.unitPrice) && item.unitPrice > 0) {
-        subtotal += item.unitPrice * item.quantity;
+        const line = item.unitPrice * item.quantity;
+        subtotal += line;
         priced++;
+        if (itemEligible) eligible += line;
       } else {
         unpriced++;
       }
     }
     return {
       pricedSubtotal: Math.round(subtotal * 100) / 100,
+      eligibleSubtotal: Math.round(eligible * 100) / 100,
       pricedCount: priced,
       unpricedCount: unpriced,
+      eligibleItemCount: eligibleCount,
     };
-  }, [items]);
+  }, [items, appliedCoupon]);
+
+  const targetedCoupon = isCouponTargeted(appliedCoupon);
 
   const couponCalc = useMemo(
-    () => calculateCouponDiscount(pricedSubtotal, appliedCoupon),
-    [pricedSubtotal, appliedCoupon]
+    () => calculateCouponDiscount(eligibleSubtotal, appliedCoupon, pricedSubtotal),
+    [eligibleSubtotal, appliedCoupon, pricedSubtotal]
   );
 
   const handleApplyCoupon = async (e: React.FormEvent) => {
@@ -182,7 +198,7 @@ export function QuoteCartDrawer({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
       );
     }
 
-    if (appliedCoupon) {
+    if (appliedCoupon && eligibleItemCount > 0) {
       const desc = describeCoupon(appliedCoupon, lang);
       lines.push(
         lang === 'en'
@@ -209,11 +225,11 @@ export function QuoteCartDrawer({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
             ? `ℹ️ Coupon min. order: ${formatSAR(appliedCoupon.minOrder, 'en')}`
             : `ℹ️ الحد الأدنى للكوبون: ${formatSAR(appliedCoupon.minOrder, 'ar')}`
         );
-      } else if (pricedSubtotal === 0) {
+      } else if (eligibleSubtotal === 0) {
         lines.push(
           lang === 'en'
-            ? 'ℹ️ Verified coupon to be applied on final quote.'
-            : 'ℹ️ كوبون خصم مُتحقّق منه يُطبّق عند إصدار التسعيرة.'
+            ? 'ℹ️ Verified coupon to be applied on eligible items during quoting.'
+            : 'ℹ️ كوبون خصم مُتحقّق منه يُطبّق على الأصناف المشمولة عند التسعير.'
         );
       }
     } else if (pricedSubtotal > 0) {
@@ -333,6 +349,7 @@ export function QuoteCartDrawer({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
               {items.map((item) => {
                 const hasPrice = typeof item.unitPrice === 'number' && item.unitPrice > 0;
                 const lineTotal = hasPrice ? Math.round((item.unitPrice as number) * item.quantity * 100) / 100 : 0;
+                const itemCovered = isItemEligibleForCoupon({ id: item.id, category: item.category }, appliedCoupon);
 
                 return (
                   <div
@@ -377,6 +394,19 @@ export function QuoteCartDrawer({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
                             {t.onQuote}
                           </span>
                         ) : null}
+                        {targetedCoupon && appliedCoupon && (
+                          <span
+                            className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${
+                              itemCovered
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : 'bg-neutral-200/80 text-neutral-500'
+                            }`}
+                          >
+                            {itemCovered
+                              ? (lang === 'en' ? 'Coupon applies' : 'يشمله الخصم')
+                              : (lang === 'en' ? 'Not covered' : 'خارج الكوبون')}
+                          </span>
+                        )}
                       </div>
                       {item.optionsSummary && (
                         <p className="text-xs text-neutral-600 mt-1 line-clamp-1">{item.optionsSummary}</p>
@@ -474,13 +504,19 @@ export function QuoteCartDrawer({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
                     <X className="w-4 h-4" />
                   </button>
                 </div>
-                {pricedSubtotal > 0 && couponCalc.minOrderMissing > 0 && appliedCoupon.minOrder && (
+                {eligibleItemCount === 0 ? (
+                  <p className="mt-1.5 text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1">
+                    {lang === 'en'
+                      ? 'This coupon targets specific products/categories not currently in your basket.'
+                      : 'هذا الكوبون مخصص لمنتجات أو أقسام محددة غير موجودة في سلتك حالياً.'}
+                  </p>
+                ) : eligibleSubtotal > 0 && couponCalc.minOrderMissing > 0 && appliedCoupon.minOrder ? (
                   <p className="mt-1.5 text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1">
                     {lang === 'en'
                       ? `Min. order ${formatSAR(appliedCoupon.minOrder, 'en')} — add ${formatSAR(couponCalc.minOrderMissing, 'en')} more.`
                       : `الحد الأدنى للخصم ${formatSAR(appliedCoupon.minOrder, 'ar')} — باقي ${formatSAR(couponCalc.minOrderMissing, 'ar')}.`}
                   </p>
-                )}
+                ) : null}
               </div>
             ) : (
               <div>

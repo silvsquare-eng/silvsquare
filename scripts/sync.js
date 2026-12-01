@@ -319,15 +319,28 @@ async function syncCatalog(csvData, csvDataEn, csvData2, csvData2En) {
   }
 }
 
+const ARABIC_SETTINGS_KEY_ALIASES = {
+  'رابط_الكوبونات': 'coupons.csv_url',
+  'رابط الكوبونات': 'coupons.csv_url',
+  'إظهار_الكتالوج_الثاني': 'catalog.show_catalog2_nav',
+  'اظهار_الكتالوج_الثاني': 'catalog.show_catalog2_nav',
+  'اسم_الكتالوج_الثاني': 'catalog.catalog2_label_ar',
+  'اسم_الكتالوج_الثاني_انجليزي': 'catalog.catalog2_label_en',
+  'الأعمدة_المخفية': 'catalog.ignored_columns',
+  'الاعمدة_المخفية': 'catalog.ignored_columns',
+};
+
 async function syncSettings(csvData) {
   if (!csvData) return;
   const records = parse(csvData, { columns: true, skip_empty_lines: true });
   
   const settings = {};
   records.forEach(row => {
-    const cleanKey = (row.key || '').trim();
-    if (cleanKey && !cleanKey.startsWith('#') && !cleanKey.startsWith('---') && row.value !== undefined) {
-      setNested(settings, cleanKey, row.value);
+    const rawKey = (row.key ?? row['المفتاح'] ?? row['الإعداد'] ?? row['الاعداد'] ?? '').toString().trim();
+    const rawVal = row.value ?? row['القيمة'] ?? row['القيمه'];
+    const cleanKey = ARABIC_SETTINGS_KEY_ALIASES[rawKey] || rawKey;
+    if (cleanKey && !cleanKey.startsWith('#') && !cleanKey.startsWith('---') && rawVal !== undefined) {
+      setNested(settings, cleanKey, rawVal);
     }
   });
 

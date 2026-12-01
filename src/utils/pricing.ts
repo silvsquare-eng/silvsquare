@@ -6,9 +6,19 @@ export interface AppliedCoupon {
   value: number;
   minOrder?: number;
   maxDiscount?: number;
+  includedProducts?: string[];
+  includedCategories?: string[];
+  excludedProducts?: string[];
   label?: string;
   note?: string;
   expiresAt?: string;
+}
+
+export interface CouponTargetItem {
+  id: string;
+  category?: string;
+  categoryEn?: string;
+  categoryDisplay?: string;
 }
 
 const ARABIC_INDIC_DIGITS: Record<string, string> = {
@@ -36,6 +46,67 @@ const ARABIC_INDIC_DIGITS: Record<string, string> = {
 
 function normalizeDigits(input: string): string {
   return input.replace(/[٠-٩۰-۹]/g, (ch) => ARABIC_INDIC_DIGITS[ch] ?? ch);
+}
+
+function normalizeText(input: string): string {
+  return input
+    .trim()
+    .toLowerCase()
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي')
+    .replace(/\s+/g, ' ');
+}
+
+/**
+ * Checks whether a specific product is covered by a coupon's inclusion/exclusion rules.
+ * Exclusion always takes precedence. If neither includedProducts nor includedCategories
+ * is specified, all non-excluded products are eligible.
+ */
+export function isItemEligibleForCoupon(
+  item: CouponTargetItem,
+  coupon: AppliedCoupon | null
+): boolean {
+  if (!coupon) return false;
+  const itemId = (item.id || '').trim().toUpperCase();
+
+  const excluded = (coupon.excludedProducts || []).map((s) => s.trim().toUpperCase()).filter(Boolean);
+  if (itemId && excluded.includes(itemId)) {
+    return false;
+  }
+
+  const incProducts = (coupon.includedProducts || []).map((s) => s.trim().toUpperCase()).filter(Boolean);
+  const incCategories = (coupon.includedCategories || []).map((s) => normalizeText(s)).filter(Boolean);
+
+  if (incProducts.length === 0 && incCategories.length === 0) {
+    return true;
+  }
+
+  if (itemId && incProducts.includes(itemId)) {
+    return true;
+  }
+
+  if (incCategories.length > 0) {
+    const itemCats = [item.category, item.categoryEn, item.categoryDisplay]
+      .filter((c): c is string => Boolean(c && c.trim()))
+      .map((c) => normalizeText(c));
+    for (const ic of itemCats) {
+      if (incCategories.some((rule) => ic === rule || ic.includes(rule) || rule.includes(ic))) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+export function isCouponTargeted(coupon: AppliedCoupon | null): boolean {
+  if (!coupon) return false;
+  return Boolean(
+    (coupon.includedProducts && coupon.includedProducts.length > 0) ||
+    (coupon.includedCategories && coupon.includedCategories.length > 0) ||
+    (coupon.excludedProducts && coupon.excludedProducts.length > 0)
+  );
 }
 
 /**
@@ -99,28 +170,36 @@ export interface CouponCalculation {
 }
 
 export function calculateCouponDiscount(
-  subtotal: number,
-  coupon: AppliedCoupon | null
+  eligibleSubtotal: number,
+  coupon: AppliedCoupon | null,
+  totalSubtotal?: number
 ): CouponCalculation {
-  const safeSubtotal = Number.isFinite(subtotal) && subtotal > 0 ? Math.round(subtotal * 100) / 100 : 0;
+  const safeEligible =
+    Number.isFinite(eligibleSubtotal) && eligibleSubtotal > 0
+      ? Math.round(eligibleSubtotal * 100) / 100
+      : 0;
+  const safeTotal =
+    totalSubtotal !== undefined && Number.isFinite(totalSubtotal) && totalSubtotal >= 0
+      ? Math.round(totalSubtotal * 100) / 100
+      : safeEligible;
 
-  if (!coupon || safeSubtotal <= 0) {
+  if (!coupon || safeEligible <= 0) {
     return {
-      subtotal: safeSubtotal,
+      subtotal: safeTotal,
       discount: 0,
-      finalTotal: safeSubtotal,
+      finalTotal: safeTotal,
       minOrderMissing: 0,
-      isEligible: Boolean(coupon),
+      isEligible: Boolean(coupon) && safeTotal === 0,
     };
   }
 
   const minOrder = coupon.minOrder && coupon.minOrder > 0 ? coupon.minOrder : 0;
-  if (minOrder > 0 && safeSubtotal < minOrder) {
+  if (minOrder > 0 && safeEligible < minOrder) {
     return {
-      subtotal: safeSubtotal,
+      subtotal: safeTotal,
       discount: 0,
-      finalTotal: safeSubtotal,
-      minOrderMissing: Math.round((minOrder - safeSubtotal) * 100) / 100,
+      finalTotal: safeTotal,
+      minOrderMissing: Math.round((minOrder - safeEligible) * 100) / 100,
       isEligible: false,
     };
   }
@@ -128,7 +207,7 @@ export function calculateCouponDiscount(
   let rawDiscount = 0;
   if (coupon.type === 'percent') {
     const pct = Math.min(100, Math.max(0, coupon.value));
-    rawDiscount = (safeSubtotal * pct) / 100;
+    rawDiscount = (safeEligible * pct) / 100;
     if (coupon.maxDiscount && coupon.maxDiscount > 0) {
       rawDiscount = Math.min(rawDiscount, coupon.maxDiscount);
     }
@@ -136,11 +215,11 @@ export function calculateCouponDiscount(
     rawDiscount = Math.max(0, coupon.value);
   }
 
-  const discount = Math.min(safeSubtotal, Math.round(rawDiscount * 100) / 100);
-  const finalTotal = Math.max(0, Math.round((safeSubtotal - discount) * 100) / 100);
+  const discount = Math.min(safeEligible, Math.round(rawDiscount * 100) / 100);
+  const finalTotal = Math.max(0, Math.round((safeTotal - discount) * 100) / 100);
 
   return {
-    subtotal: safeSubtotal,
+    subtotal: safeTotal,
     discount,
     finalTotal,
     minOrderMissing: 0,
