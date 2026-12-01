@@ -12,13 +12,15 @@ import {
   Package,
   Ruler,
   Tag,
+  Ticket,
 } from "lucide-react";
 import { ProductCard } from "@/components/ProductCard";
 import type { Product, CatalogProductSummary } from "@/components/ProductCard";
 import { SITE_CONFIG, getCatalog2Label } from "@/config/site";
 import { useRepNumber } from "@/hooks/useRepNumber";
 import { SITE_URL } from "@/utils/seo";
-import { addToQuoteCart, openQuoteDrawer, type PrintType } from "@/stores/quoteCart";
+import { addToQuoteCart, openQuoteDrawer, useQuoteCart, type PrintType } from "@/stores/quoteCart";
+import { calculateCouponDiscount, describeCoupon, formatSAR, parsePrice } from "@/utils/pricing";
 
 export interface DetailedProduct extends Product {
   rating?: number;
@@ -70,6 +72,11 @@ export function ProductDetailsPage({
     const [lightboxOpen, setLightboxOpen] = useState(false);
     const lightboxRef = useRef<HTMLDialogElement>(null);
     const phoneNumber = useRepNumber();
+    const { appliedCoupon, hydrateQuoteCart } = useQuoteCart();
+
+    useEffect(() => {
+      hydrateQuoteCart();
+    }, [hydrateQuoteCart]);
 
     const handleOptionChange = (key: string, value: string) => {
       setSelectedOptions((prev) => {
@@ -208,6 +215,10 @@ export function ProductDetailsPage({
         ? (lang === "en" ? "Custom Logo Printing" : "طباعة شعار خاص")
         : (lang === "en" ? "Plain (No Print)" : "سادة بدون طباعة");
 
+    const unitPrice = parsePrice(product.base_price);
+    const lineSubtotal = unitPrice !== null ? Math.round(unitPrice * quantity * 100) / 100 : 0;
+    const priceCalc = unitPrice !== null ? calculateCouponDiscount(lineSubtotal, appliedCoupon) : null;
+
     const buildWhatsAppLink = () => {
       const productUrl = `${SITE_URL}${urlPrefix}/catalog/${encodeURIComponent(product.id)}/`;
       const greeting = lang === "en" ? "Hello, I would like to request a quote:\n" : "السلام عليكم، أريد طلب تسعيرة:\n";
@@ -217,6 +228,17 @@ export function ProductDetailsPage({
         msg += `${lang === "en" ? "🏷️ SKU:" : "🏷️ الكود (SKU):"} ${product.id}\n`;
         msg += `${lang === "en" ? "🖨️ Type:" : "🖨️ النوع:"} ${printLabel}\n`;
         msg += `${lang === "en" ? "🔢 Qty:" : "🔢 الكمية:"} ${quantity}\n`;
+        if (unitPrice !== null) {
+          msg += `${lang === "en" ? "💰 Unit Price:" : "💰 سعر الوحدة:"} ${formatSAR(unitPrice, lang)}\n`;
+          msg += `${lang === "en" ? "🧾 Subtotal:" : "🧾 الإجمالي قبل الخصم:"} ${formatSAR(lineSubtotal, lang)}\n`;
+        }
+        if (appliedCoupon) {
+          msg += `${lang === "en" ? "🎟️ Coupon:" : "🎟️ كود الخصم:"} ${appliedCoupon.code} (${describeCoupon(appliedCoupon, lang)})\n`;
+          if (priceCalc && priceCalc.discount > 0) {
+            msg += `${lang === "en" ? "✨ Discount:" : "✨ قيمة الخصم:"} -${formatSAR(priceCalc.discount, lang)}\n`;
+            msg += `${lang === "en" ? "✅ Est. Total:" : "✅ الإجمالي بعد الخصم:"} ${formatSAR(priceCalc.finalTotal, lang)}\n`;
+          }
+        }
         if (optionsSummary) {
           msg += `${lang === "en" ? "📋 Options:" : "📋 الخيارات:"} ${optionsSummary}\n`;
         }
@@ -234,6 +256,7 @@ export function ProductDetailsPage({
               image: displayImage,
               quantity,
               printType,
+              unitPrice: unitPrice ?? undefined,
               optionsSummary: optionsSummary || [dims, packing].filter(Boolean).join(" • ") || undefined,
               lang,
             });
@@ -387,6 +410,58 @@ export function ProductDetailsPage({
                                 <h1 className="text-2xl md:text-3xl font-extrabold text-primary-dark mb-3 leading-snug">
                                   {baseName}
                                 </h1>
+
+                                {unitPrice !== null && (
+                                  <div className="mb-4 p-4 rounded-2xl bg-neutral-50 border border-neutral-200/80 flex flex-wrap items-center justify-between gap-3">
+                                    <div>
+                                      <span className="block text-[11px] font-semibold text-neutral-500 mb-0.5">
+                                        {quantity > 1
+                                          ? (lang === "en" ? `Estimated total (${quantity} units)` : `الإجمالي التقديري (${quantity} وحدة)`)
+                                          : (lang === "en" ? "Unit Price" : "السعر")}
+                                      </span>
+                                      {priceCalc && priceCalc.discount > 0 ? (
+                                        <div className="flex items-baseline gap-2.5">
+                                          <span className="text-2xl font-black text-emerald-700">
+                                            {formatSAR(priceCalc.finalTotal, lang)}
+                                          </span>
+                                          <span className="text-sm text-neutral-400 line-through">
+                                            {formatSAR(lineSubtotal, lang)}
+                                          </span>
+                                        </div>
+                                      ) : (
+                                        <span className="text-2xl font-black text-primary-dark">
+                                          {formatSAR(lineSubtotal, lang)}
+                                        </span>
+                                      )}
+                                      {quantity > 1 && (
+                                        <span className="block text-xs text-neutral-500 mt-0.5">
+                                          {lang === "en"
+                                            ? `${formatSAR(unitPrice, "en")} / unit`
+                                            : `${formatSAR(unitPrice, "ar")} للوحدة`}
+                                        </span>
+                                      )}
+                                    </div>
+                                    {appliedCoupon && (
+                                      <div className="inline-flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 text-emerald-800 px-3 py-1.5 rounded-xl text-xs font-bold">
+                                        <Ticket className="w-4 h-4 flex-shrink-0" />
+                                        <span>{appliedCoupon.code}</span>
+                                        <span>•</span>
+                                        <span>{describeCoupon(appliedCoupon, lang)}</span>
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
+
+                                {unitPrice === null && appliedCoupon && (
+                                  <div className="mb-4 px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
+                                    <Ticket className="w-4 h-4 flex-shrink-0" />
+                                    <span>
+                                      {lang === "en"
+                                        ? `Coupon ${appliedCoupon.code} (${describeCoupon(appliedCoupon, "en")}) is active and will be included in your WhatsApp quote.`
+                                        : `كوبون ${appliedCoupon.code} (${describeCoupon(appliedCoupon, "ar")}) مفعّل وسيُضاف تلقائياً لطلب التسعيرة.`}
+                                    </span>
+                                  </div>
+                                )}
 
                                 <p className="text-sm md:text-base text-neutral-600 mb-5 leading-relaxed">
                                   {baseDescription}

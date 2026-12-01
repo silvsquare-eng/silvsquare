@@ -41,6 +41,10 @@ export interface CatalogSettings {
   catalog2_label_en?: string;
 }
 
+export interface CouponsSettings {
+  csv_url?: string;
+}
+
 export interface SiteConfig {
   brand: BrandConfig;
   links: LinksConfig;
@@ -49,6 +53,7 @@ export interface SiteConfig {
   whatsappMessage: string;
   seo: SeoConfig;
   catalog: CatalogSettings;
+  coupons?: CouponsSettings;
   ui?: Record<string, string>;
   ui_en?: Record<string, string>;
   reps?: Record<string, string>;
@@ -139,7 +144,7 @@ export const getRepFromUrlOrStorage = (): string | null => {
     if (!rep && window.location.search.length > 1) {
       for (const [key, val] of params.entries()) {
         const cleanKey = key.trim();
-        if (!val && cleanKey && !['cat', 'catalog', 'type'].includes(cleanKey.toLowerCase())) {
+        if (!val && cleanKey && !['cat', 'catalog', 'type', 'coupon', 'promo'].includes(cleanKey.toLowerCase())) {
           rep = cleanKey;
           break;
         }

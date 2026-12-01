@@ -1,5 +1,6 @@
 import { getCanonicalCategory } from '@/data/categories';
 import type { CatalogProductSummary } from '@/components/ProductCard';
+import { parsePrice } from '@/utils/pricing';
 
 export interface RawCatalogProduct {
   id: string;
@@ -51,6 +52,7 @@ export function extractDimensions(product: RawCatalogProduct): string {
 export function toCatalogSummary(p: RawCatalogProduct, lang: 'ar' | 'en' = 'ar'): CatalogProductSummary {
   const canon = getCanonicalCategory(p.category);
   const model3d = typeof p.model_3d === 'string' && p.model_3d ? p.model_3d : undefined;
+  const price = parsePrice(p.base_price);
   return {
     id: p.id,
     name: lang === 'en' ? (p.name_en || p.name) : p.name,
@@ -61,6 +63,7 @@ export function toCatalogSummary(p: RawCatalogProduct, lang: 'ar' | 'en' = 'ar')
     additional_images: (p.additional_images || []).slice(0, 3),
     dims: extractDimensions(p) || undefined,
     packing: extractPacking(p) || undefined,
+    ...(price !== null ? { price } : {}),
     ...(model3d ? { model_3d: model3d } : {}),
   };
 }

@@ -1,9 +1,10 @@
-import { useMemo, useState, useCallback } from 'react';
-import { ChevronRight, ChevronLeft, Search, X, ShoppingBag, Loader2 } from 'lucide-react';
+import { useMemo, useState, useCallback, useEffect } from 'react';
+import { ChevronRight, ChevronLeft, Search, X, ShoppingBag, Loader2, Ticket } from 'lucide-react';
 import { ProductCard } from '@/components/ProductCard';
 import type { CatalogProductSummary } from '@/components/ProductCard';
 import { SITE_CONFIG, isCatalog2VisibleInNav, getCatalog2Label } from '@/config/site';
 import { useQuoteCart } from '@/stores/quoteCart';
+import { describeCoupon } from '@/utils/pricing';
 
 const PAGE_SIZE = 24;
 
@@ -36,7 +37,11 @@ export function CatalogPage({
   pageHeading?: string;
   pageSubtitle?: string;
 }) {
-  const { totalCount: cartCount, openQuoteDrawer } = useQuoteCart();
+  const { totalCount: cartCount, openQuoteDrawer, appliedCoupon, removeAppliedCoupon, hydrateQuoteCart } = useQuoteCart();
+
+  useEffect(() => {
+    hydrateQuoteCart();
+  }, [hydrateQuoteCart]);
   const allLabel = lang === 'en' ? 'All' : 'الكل';
 
   const [allProducts, setAllProducts] = useState<CatalogProductSummary[]>(initialProducts);
@@ -210,6 +215,40 @@ export function CatalogPage({
             </button>
           </div>
         </div>
+
+        {/* Active Coupon Banner (only shown when a valid coupon is applied) */}
+        {appliedCoupon && (
+          <div className="mb-5 rounded-2xl bg-emerald-50 border border-emerald-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-emerald-900 text-xs sm:text-sm font-bold">
+              <Ticket className="w-4 h-4 text-emerald-700 flex-shrink-0" />
+              <span>
+                {lang === 'en'
+                  ? `Coupon ${appliedCoupon.code} active — ${describeCoupon(appliedCoupon, 'en')}`
+                  : `كوبون ${appliedCoupon.code} مفعّل — ${describeCoupon(appliedCoupon, 'ar')}`}
+              </span>
+              {appliedCoupon.label && (
+                <span className="text-xs font-normal text-emerald-700">({appliedCoupon.label})</span>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={openQuoteDrawer}
+                className="text-xs font-bold text-emerald-800 hover:underline"
+              >
+                {lang === 'en' ? 'View Basket' : 'عرض السلة'}
+              </button>
+              <button
+                type="button"
+                onClick={removeAppliedCoupon}
+                aria-label={lang === 'en' ? 'Remove coupon' : 'إزالة الكوبون'}
+                className="p-1 text-emerald-700 hover:text-red-600 rounded-md"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Pro Filter & Search Toolbar */}
         <div className="bg-white border border-neutral-200 rounded-2xl p-4 mb-6 shadow-xs space-y-3">

@@ -1,24 +1,31 @@
-import { useEffect, useRef, useState } from 'react';
-import { X, Trash2, ShoppingBag, MessageCircle, Plus, Minus } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { X, Trash2, ShoppingBag, MessageCircle, Plus, Minus, Ticket, Loader2, Check } from 'lucide-react';
 import { useQuoteCart } from '@/stores/quoteCart';
 import { useRepNumber } from '@/hooks/useRepNumber';
 import { SITE_URL } from '@/utils/seo';
+import { calculateCouponDiscount, describeCoupon, formatSAR } from '@/utils/pricing';
 
 export function QuoteCartDrawer({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
   const {
     items,
     isOpen,
+    appliedCoupon,
     hydrateQuoteCart,
     closeQuoteDrawer,
     updateQuoteItemQty,
     updateQuoteItemPrint,
     removeQuoteItem,
     clearQuoteCart,
+    applyCouponCode,
+    removeAppliedCoupon,
   } = useQuoteCart();
   const phoneNumber = useRepNumber();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [businessName, setBusinessName] = useState('');
   const [city, setCity] = useState('');
+  const [couponInput, setCouponInput] = useState('');
+  const [couponLoading, setCouponLoading] = useState(false);
+  const [couponError, setCouponError] = useState('');
 
   useEffect(() => {
     hydrateQuoteCart();
@@ -71,6 +78,53 @@ export function QuoteCartDrawer({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
     };
   }, [closeQuoteDrawer]);
 
+  const { pricedSubtotal, pricedCount, unpricedCount } = useMemo(() => {
+    let subtotal = 0;
+    let priced = 0;
+    let unpriced = 0;
+    for (const item of items) {
+      if (typeof item.unitPrice === 'number' && Number.isFinite(item.unitPrice) && item.unitPrice > 0) {
+        subtotal += item.unitPrice * item.quantity;
+        priced++;
+      } else {
+        unpriced++;
+      }
+    }
+    return {
+      pricedSubtotal: Math.round(subtotal * 100) / 100,
+      pricedCount: priced,
+      unpricedCount: unpriced,
+    };
+  }, [items]);
+
+  const couponCalc = useMemo(
+    () => calculateCouponDiscount(pricedSubtotal, appliedCoupon),
+    [pricedSubtotal, appliedCoupon]
+  );
+
+  const handleApplyCoupon = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCouponError('');
+    const code = couponInput.trim();
+    if (!code) {
+      setCouponError(lang === 'en' ? 'Please enter a coupon code.' : 'أدخل كود الخصم أولاً.');
+      return;
+    }
+    setCouponLoading(true);
+    const result = await applyCouponCode(code);
+    setCouponLoading(false);
+    if (result.ok) {
+      setCouponInput('');
+      setCouponError('');
+    } else {
+      setCouponError(
+        lang === 'en'
+          ? (result.messageEn || 'Invalid coupon code.')
+          : (result.messageAr || 'كود الخصم غير صحيح.')
+      );
+    }
+  };
+
   const buildBulkWhatsAppUrl = () => {
     const urlPrefix = lang === 'en' ? '/en' : '';
     const header =
@@ -101,11 +155,82 @@ export function QuoteCartDrawer({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
           ? `   • Qty: ${item.quantity} | Type: ${printLabel}`
           : `   • الكمية: ${item.quantity} | النوع: ${printLabel}`
       );
+      if (typeof item.unitPrice === 'number' && item.unitPrice > 0) {
+        const lineTotal = Math.round(item.unitPrice * item.quantity * 100) / 100;
+        lines.push(
+          lang === 'en'
+            ? `   • Price: ${formatSAR(item.unitPrice, 'en')} × ${item.quantity} = ${formatSAR(lineTotal, 'en')}`
+            : `   • السعر: ${formatSAR(item.unitPrice, 'ar')} × ${item.quantity} = ${formatSAR(lineTotal, 'ar')}`
+        );
+      }
       if (item.optionsSummary) {
         lines.push(lang === 'en' ? `   • Options: ${item.optionsSummary}` : `   • الخيارات: ${item.optionsSummary}`);
       }
       lines.push(`   • ${productUrl}`);
     });
+
+    if (pricedSubtotal > 0 || appliedCoupon) {
+      lines.push('');
+      lines.push('──────────');
+    }
+
+    if (pricedSubtotal > 0) {
+      lines.push(
+        lang === 'en'
+          ? `🧾 Priced Items Subtotal: ${formatSAR(pricedSubtotal, 'en')}`
+          : `🧾 مجموع المنتجات المسعّرة: ${formatSAR(pricedSubtotal, 'ar')}`
+      );
+    }
+
+    if (appliedCoupon) {
+      const desc = describeCoupon(appliedCoupon, lang);
+      lines.push(
+        lang === 'en'
+          ? `🎟️ Coupon Code: ${appliedCoupon.code} (${desc})`
+          : `🎟️ كود الخصم: ${appliedCoupon.code} (${desc})`
+      );
+      if (appliedCoupon.label) {
+        lines.push(lang === 'en' ? `   • Campaign: ${appliedCoupon.label}` : `   • الحملة: ${appliedCoupon.label}`);
+      }
+      if (pricedSubtotal > 0 && couponCalc.discount > 0) {
+        lines.push(
+          lang === 'en'
+            ? `✨ Discount: -${formatSAR(couponCalc.discount, 'en')}`
+            : `✨ قيمة الخصم: -${formatSAR(couponCalc.discount, 'ar')}`
+        );
+        lines.push(
+          lang === 'en'
+            ? `✅ Estimated Total: ${formatSAR(couponCalc.finalTotal, 'en')}`
+            : `✅ الإجمالي التقديري بعد الخصم: ${formatSAR(couponCalc.finalTotal, 'ar')}`
+        );
+      } else if (pricedSubtotal > 0 && couponCalc.minOrderMissing > 0 && appliedCoupon.minOrder) {
+        lines.push(
+          lang === 'en'
+            ? `ℹ️ Coupon min. order: ${formatSAR(appliedCoupon.minOrder, 'en')}`
+            : `ℹ️ الحد الأدنى للكوبون: ${formatSAR(appliedCoupon.minOrder, 'ar')}`
+        );
+      } else if (pricedSubtotal === 0) {
+        lines.push(
+          lang === 'en'
+            ? 'ℹ️ Verified coupon to be applied on final quote.'
+            : 'ℹ️ كوبون خصم مُتحقّق منه يُطبّق عند إصدار التسعيرة.'
+        );
+      }
+    } else if (pricedSubtotal > 0) {
+      lines.push(
+        lang === 'en'
+          ? `✅ Estimated Total: ${formatSAR(pricedSubtotal, 'en')}`
+          : `✅ الإجمالي التقديري: ${formatSAR(pricedSubtotal, 'ar')}`
+      );
+    }
+
+    if (pricedCount > 0 && unpricedCount > 0) {
+      lines.push(
+        lang === 'en'
+          ? `📌 Plus ${unpricedCount} additional item(s) pending quote.`
+          : `📌 بالإضافة إلى ${unpricedCount} صنف حسب التسعيرة.`
+      );
+    }
 
     return `https://wa.me/${phoneNumber}?text=${encodeURIComponent(lines.join('\n'))}`;
   };
@@ -116,9 +241,15 @@ export function QuoteCartDrawer({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
     browse: lang === 'en' ? 'Browse Catalog' : 'تصفح المنتجات',
     businessPlaceholder: lang === 'en' ? 'Business / Restaurant Name (optional)' : 'اسم المطعم أو المشروع (اختياري)',
     cityPlaceholder: lang === 'en' ? 'City (e.g., Riyadh, Khobar...)' : 'المدينة (مثال: الرياض، الخبر...)',
+    couponPlaceholder: lang === 'en' ? 'Coupon code (optional)' : 'كود الخصم (اختياري)',
+    apply: lang === 'en' ? 'Apply' : 'تطبيق',
     plain: lang === 'en' ? 'Plain' : 'سادة',
     customLogo: lang === 'en' ? 'Custom Print' : 'طباعة شعار',
     qtyLabel: lang === 'en' ? 'Qty' : 'الكمية',
+    onQuote: lang === 'en' ? 'Quote on request' : 'حسب التسعيرة',
+    subtotal: lang === 'en' ? 'Priced subtotal' : 'مجموع المسعّر',
+    discount: lang === 'en' ? 'Discount' : 'الخصم',
+    estTotal: lang === 'en' ? 'Estimated total' : 'الإجمالي التقديري',
     clearAll: lang === 'en' ? 'Clear all' : 'مسح الكل',
     sendWa: lang === 'en' ? 'Send Quote Request via WhatsApp' : 'إرسال طلب التسعيرة عبر واتساب',
     close: lang === 'en' ? 'Close' : 'إغلاق',
@@ -162,6 +293,22 @@ export function QuoteCartDrawer({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
             <div className="h-full flex flex-col items-center justify-center text-center py-12 px-4">
               <ShoppingBag className="w-12 h-12 text-neutral-300 mb-4" />
               <p className="text-sm text-neutral-500 leading-relaxed mb-6">{t.empty}</p>
+              {appliedCoupon && (
+                <div className="mb-5 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
+                  <Ticket className="w-4 h-4 flex-shrink-0" />
+                  <span>
+                    {appliedCoupon.code} • {describeCoupon(appliedCoupon, lang)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={removeAppliedCoupon}
+                    aria-label="Remove coupon"
+                    className="p-0.5 hover:text-red-600"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
               <a
                 href={lang === 'en' ? '/en/catalog' : '/catalog'}
                 onClick={closeQuoteDrawer}
@@ -183,102 +330,225 @@ export function QuoteCartDrawer({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
                 </button>
               </div>
 
-              {items.map((item) => (
-                <div
-                  key={item.key}
-                  className="bg-neutral-50 border border-neutral-200 rounded-2xl p-3.5 flex gap-3"
-                >
-                  {item.image && (
-                    <img
-                      src={item.image}
-                      alt={item.name}
-                      loading="lazy"
-                      className="w-16 h-16 rounded-xl object-cover bg-white border border-neutral-100 flex-shrink-0"
-                    />
-                  )}
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-start justify-between gap-2">
-                      <h3 className="text-sm font-bold text-primary-dark line-clamp-2 leading-snug">
-                        {item.name}
-                      </h3>
-                      <button
-                        type="button"
-                        onClick={() => removeQuoteItem(item.key)}
-                        aria-label="Remove item"
-                        className="text-neutral-400 hover:text-red-500 p-1 flex-shrink-0"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                    <p className="text-[11px] font-mono text-neutral-500 mt-0.5">SKU: {item.id}</p>
-                    {item.optionsSummary && (
-                      <p className="text-xs text-neutral-600 mt-1 line-clamp-1">{item.optionsSummary}</p>
-                    )}
+              {items.map((item) => {
+                const hasPrice = typeof item.unitPrice === 'number' && item.unitPrice > 0;
+                const lineTotal = hasPrice ? Math.round((item.unitPrice as number) * item.quantity * 100) / 100 : 0;
 
-                    {/* Print type + Qty */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 mt-3">
-                      <div className="inline-flex rounded-lg border border-neutral-200 bg-white p-0.5 text-xs">
+                return (
+                  <div
+                    key={item.key}
+                    className="bg-neutral-50 border border-neutral-200 rounded-2xl p-3.5 flex gap-3"
+                  >
+                    {item.image && (
+                      <img
+                        src={item.image}
+                        alt={item.name}
+                        loading="lazy"
+                        className="w-16 h-16 rounded-xl object-cover bg-white border border-neutral-100 flex-shrink-0"
+                      />
+                    )}
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-start justify-between gap-2">
+                        <h3 className="text-sm font-bold text-primary-dark line-clamp-2 leading-snug">
+                          {item.name}
+                        </h3>
                         <button
                           type="button"
-                          onClick={() => updateQuoteItemPrint(item.key, 'plain')}
-                          className={`px-2 py-1 rounded-md font-medium transition-colors ${
-                            item.printType === 'plain'
-                              ? 'bg-primary-dark text-white'
-                              : 'text-neutral-600 hover:text-primary-dark'
-                          }`}
+                          onClick={() => removeQuoteItem(item.key)}
+                          aria-label="Remove item"
+                          className="text-neutral-400 hover:text-red-500 p-1 flex-shrink-0"
                         >
-                          {t.plain}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => updateQuoteItemPrint(item.key, 'custom_logo')}
-                          className={`px-2 py-1 rounded-md font-medium transition-colors ${
-                            item.printType === 'custom_logo'
-                              ? 'bg-primary-accent text-white'
-                              : 'text-neutral-600 hover:text-primary-dark'
-                          }`}
-                        >
-                          {t.customLogo}
+                          <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
+                      <div className="flex flex-wrap items-center gap-2 mt-0.5">
+                        <p className="text-[11px] font-mono text-neutral-500">SKU: {item.id}</p>
+                        {hasPrice ? (
+                          <span className="text-xs font-bold text-primary-accent">
+                            {formatSAR(lineTotal, lang)}
+                            {item.quantity > 1 && (
+                              <span className="text-[10px] font-normal text-neutral-500 ms-1">
+                                ({formatSAR(item.unitPrice as number, lang)})
+                              </span>
+                            )}
+                          </span>
+                        ) : pricedCount > 0 ? (
+                          <span className="text-[11px] text-neutral-500 bg-neutral-200/70 px-1.5 py-0.5 rounded">
+                            {t.onQuote}
+                          </span>
+                        ) : null}
+                      </div>
+                      {item.optionsSummary && (
+                        <p className="text-xs text-neutral-600 mt-1 line-clamp-1">{item.optionsSummary}</p>
+                      )}
 
-                      <div className="inline-flex items-center gap-1.5 bg-white border border-neutral-200 rounded-lg px-1.5 py-0.5">
-                        <span className="text-[11px] text-neutral-500 px-1">{t.qtyLabel}:</span>
-                        <button
-                          type="button"
-                          onClick={() => updateQuoteItemQty(item.key, item.quantity - 1)}
-                          aria-label="Decrease quantity"
-                          className="p-1 text-neutral-600 hover:text-primary-dark"
-                        >
-                          <Minus className="w-3.5 h-3.5" />
-                        </button>
-                        <input
-                          type="number"
-                          min={1}
-                          value={item.quantity}
-                          onChange={(e) => updateQuoteItemQty(item.key, Number(e.target.value))}
-                          className="w-12 text-center text-xs font-bold text-primary-dark focus:outline-none"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => updateQuoteItemQty(item.key, item.quantity + 1)}
-                          aria-label="Increase quantity"
-                          className="p-1 text-neutral-600 hover:text-primary-dark"
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                        </button>
+                      {/* Print type + Qty */}
+                      <div className="flex flex-wrap items-center justify-between gap-2 mt-3">
+                        <div className="inline-flex rounded-lg border border-neutral-200 bg-white p-0.5 text-xs">
+                          <button
+                            type="button"
+                            onClick={() => updateQuoteItemPrint(item.key, 'plain')}
+                            className={`px-2 py-1 rounded-md font-medium transition-colors ${
+                              item.printType === 'plain'
+                                ? 'bg-primary-dark text-white'
+                                : 'text-neutral-600 hover:text-primary-dark'
+                            }`}
+                          >
+                            {t.plain}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => updateQuoteItemPrint(item.key, 'custom_logo')}
+                            className={`px-2 py-1 rounded-md font-medium transition-colors ${
+                              item.printType === 'custom_logo'
+                                ? 'bg-primary-accent text-white'
+                                : 'text-neutral-600 hover:text-primary-dark'
+                            }`}
+                          >
+                            {t.customLogo}
+                          </button>
+                        </div>
+
+                        <div className="inline-flex items-center gap-1.5 bg-white border border-neutral-200 rounded-lg px-1.5 py-0.5">
+                          <span className="text-[11px] text-neutral-500 px-1">{t.qtyLabel}:</span>
+                          <button
+                            type="button"
+                            onClick={() => updateQuoteItemQty(item.key, item.quantity - 1)}
+                            aria-label="Decrease quantity"
+                            className="p-1 text-neutral-600 hover:text-primary-dark"
+                          >
+                            <Minus className="w-3.5 h-3.5" />
+                          </button>
+                          <input
+                            type="number"
+                            min={1}
+                            value={item.quantity}
+                            onChange={(e) => updateQuoteItemQty(item.key, Number(e.target.value))}
+                            className="w-12 text-center text-xs font-bold text-primary-dark focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => updateQuoteItemQty(item.key, item.quantity + 1)}
+                            aria-label="Increase quantity"
+                            className="p-1 text-neutral-600 hover:text-primary-dark"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </div>
                     </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </>
           )}
         </div>
 
         {/* Footer */}
         {items.length > 0 && (
-          <div className="p-5 border-t border-neutral-200 bg-white space-y-3">
+          <div className="p-4 sm:p-5 border-t border-neutral-200 bg-white space-y-3">
+            {/* Coupon Box */}
+            {appliedCoupon ? (
+              <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Check className="w-4 h-4 text-emerald-700 flex-shrink-0" />
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-emerald-900 truncate">
+                        {appliedCoupon.code} • {describeCoupon(appliedCoupon, lang)}
+                      </p>
+                      {appliedCoupon.label && (
+                        <p className="text-[11px] text-emerald-700 truncate">{appliedCoupon.label}</p>
+                      )}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      removeAppliedCoupon();
+                      setCouponError('');
+                    }}
+                    aria-label={lang === 'en' ? 'Remove coupon' : 'إزالة الكوبون'}
+                    className="p-1 text-emerald-700 hover:text-red-600 rounded-md"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                {pricedSubtotal > 0 && couponCalc.minOrderMissing > 0 && appliedCoupon.minOrder && (
+                  <p className="mt-1.5 text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1">
+                    {lang === 'en'
+                      ? `Min. order ${formatSAR(appliedCoupon.minOrder, 'en')} — add ${formatSAR(couponCalc.minOrderMissing, 'en')} more.`
+                      : `الحد الأدنى للخصم ${formatSAR(appliedCoupon.minOrder, 'ar')} — باقي ${formatSAR(couponCalc.minOrderMissing, 'ar')}.`}
+                  </p>
+                )}
+              </div>
+            ) : (
+              <div>
+                <form onSubmit={handleApplyCoupon} className="flex gap-2">
+                  <div className="relative flex-1">
+                    <Ticket
+                      className={`w-4 h-4 text-neutral-400 absolute top-1/2 -translate-y-1/2 ${
+                        lang === 'en' ? 'left-3' : 'right-3'
+                      }`}
+                    />
+                    <input
+                      type="text"
+                      value={couponInput}
+                      onChange={(e) => {
+                        setCouponInput(e.target.value);
+                        if (couponError) setCouponError('');
+                      }}
+                      placeholder={t.couponPlaceholder}
+                      dir="ltr"
+                      className={`w-full bg-neutral-50 border border-neutral-200 rounded-xl py-2 text-xs font-mono uppercase focus:outline-none focus:border-primary-accent ${
+                        lang === 'en' ? 'pl-9 pr-3 text-left' : 'pr-9 pl-3 text-right'
+                      }`}
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={couponLoading}
+                    className="px-3.5 py-2 rounded-xl bg-primary-dark hover:bg-primary-accent disabled:opacity-60 text-white text-xs font-bold transition-colors inline-flex items-center gap-1.5 whitespace-nowrap"
+                  >
+                    {couponLoading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    {t.apply}
+                  </button>
+                </form>
+                {couponError && (
+                  <p className="mt-1 text-[11px] text-red-600 font-medium">{couponError}</p>
+                )}
+              </div>
+            )}
+
+            {/* Pricing Summary (shown when at least one item has a price) */}
+            {pricedSubtotal > 0 && (
+              <div className="rounded-xl bg-sand/70 border border-neutral-200/80 px-3.5 py-2.5 space-y-1 text-xs">
+                <div className="flex items-center justify-between text-neutral-600">
+                  <span>{t.subtotal}</span>
+                  <span className="font-semibold text-primary-dark">{formatSAR(pricedSubtotal, lang)}</span>
+                </div>
+                {couponCalc.discount > 0 && appliedCoupon && (
+                  <div className="flex items-center justify-between text-emerald-700 font-semibold">
+                    <span>
+                      {t.discount} ({appliedCoupon.code})
+                    </span>
+                    <span>-{formatSAR(couponCalc.discount, lang)}</span>
+                  </div>
+                )}
+                <div className="flex items-center justify-between pt-1 border-t border-neutral-200/80 text-sm font-extrabold text-primary-dark">
+                  <span>{t.estTotal}</span>
+                  <span>{formatSAR(couponCalc.finalTotal, lang)}</span>
+                </div>
+                {unpricedCount > 0 && (
+                  <p className="text-[11px] text-neutral-500 pt-0.5">
+                    {lang === 'en'
+                      ? `+ ${unpricedCount} additional item(s) quoted via WhatsApp`
+                      : `+ ${unpricedCount} صنف إضافي حسب التسعيرة عبر واتساب`}
+                  </p>
+                )}
+              </div>
+            )}
+
             <div className="grid grid-cols-2 gap-2">
               <input
                 type="text"

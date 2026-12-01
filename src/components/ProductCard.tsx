@@ -4,6 +4,7 @@ import { SITE_CONFIG } from "@/config/site";
 import { useRepNumber } from "@/hooks/useRepNumber";
 import { SITE_URL } from "@/utils/seo";
 import { addToQuoteCart } from "@/stores/quoteCart";
+import { formatSAR } from "@/utils/pricing";
 
 export type ProductOptions = Record<string, string[]>;
 
@@ -20,6 +21,7 @@ export interface CatalogProductSummary {
   additional_images: string[];
   dims?: string;
   packing?: string;
+  price?: number;
   model_3d?: string;
 }
 
@@ -103,6 +105,7 @@ function isValidImageUrl(url?: string): url is string {
         image: allImages[0],
         quantity: 1,
         printType: "plain",
+        unitPrice: typeof product.price === "number" && product.price > 0 ? product.price : undefined,
         optionsSummary: [product.dims, product.packing].filter(Boolean).join(" • ") || undefined,
         lang,
       });
@@ -221,6 +224,14 @@ function isValidImageUrl(url?: string): url is string {
         <p className="text-xs text-muted-text line-clamp-2 leading-relaxed" dir={lang === 'en' ? 'ltr' : 'rtl'}>
           {description}
         </p>
+
+        {typeof product.price === "number" && product.price > 0 && (
+          <div className="flex items-baseline gap-1.5 pt-1">
+            <span className="text-base font-extrabold text-primary-dark">
+              {formatSAR(product.price, lang)}
+            </span>
+          </div>
+        )}
 
         <div className="pt-3 mt-auto border-t border-sand grid grid-cols-2 gap-2">
           <button

@@ -157,7 +157,7 @@ const orgSchema = {
           if (!rep && window.location.search.length > 1) {
             params.forEach(function (val, key) {
               var cleanKey = key ? key.trim() : '';
-              if (!rep && !val && cleanKey && ['cat', 'catalog', 'type'].indexOf(cleanKey.toLowerCase()) === -1) {
+              if (!rep && !val && cleanKey && ['cat', 'catalog', 'type', 'coupon', 'promo'].indexOf(cleanKey.toLowerCase()) === -1) {
                 rep = cleanKey;
               }
             });

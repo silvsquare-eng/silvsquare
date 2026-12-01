@@ -56,6 +56,7 @@ export function buildProductSchema({
   lang,
   dims,
   packing,
+  price,
 }: {
   id: string;
   name: string;
@@ -66,6 +67,7 @@ export function buildProductSchema({
   lang: 'ar' | 'en';
   dims?: string;
   packing?: string;
+  price?: number | null;
 }) {
   const additionalProperty: Record<string, string>[] = [];
   if (dims) {
@@ -112,6 +114,9 @@ export function buildProductSchema({
     offers: {
       '@type': 'Offer',
       url,
+      ...(typeof price === 'number' && Number.isFinite(price) && price > 0
+        ? { price: String(price), priceCurrency: 'SAR' }
+        : {}),
       availability: 'https://schema.org/InStock',
       itemCondition: 'https://schema.org/NewCondition',
       businessFunction: 'http://purl.org/goodrelations/v1#Sell',

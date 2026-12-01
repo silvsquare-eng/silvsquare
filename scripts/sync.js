@@ -91,6 +91,26 @@ function normalizeShadda(val) {
   return val.replace(/شد\s*الكرتون|كرتون\s*شد/g, 'الشدّة');
 }
 
+function sanitizeBasePrice(raw, productId) {
+  if (raw === null || raw === undefined) return "";
+  const str = String(raw).trim();
+  if (!str) return "";
+  const normalized = str
+    .replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/[,،٬]/g, '')
+    .replace(/٫/g, '.')
+    .replace(/(?:ر\.?\s*س\.?|ريال(?:\s*سعودي)?|sar|sr)/gi, '')
+    .trim();
+  if (!/^\d+(?:\.\d{1,2})?$/.test(normalized)) {
+    console.warn(`⚠️ قيمة base_price غير رقمية للمنتج ${productId}: "${str}" — تم تجاهلها`);
+    return "";
+  }
+  const num = Number(normalized);
+  if (!Number.isFinite(num) || num <= 0) return "";
+  return String(Math.round(num * 100) / 100);
+}
+
 function mapRecordsToProducts(records, recordsEn, existingById, standardFields) {
   return records.map(row => {
     const existing = existingById.get(row.id) || {};
@@ -198,7 +218,7 @@ function mapRecordsToProducts(records, recordsEn, existingById, standardFields) 
       category_en: enRow.category_en || enRow.category || row.category_en || row.category,
       description: normalizeShadda(row.description),
       description_en: normalizeShadda(enRow.description_en || enRow.description || row.description_en || row.description),
-      base_price: row.base_price || "",
+      base_price: sanitizeBasePrice(row.base_price, row.id),
       main_image: validMainImage,
       model_3d: row.model_3d || undefined,
       additional_images: allAdditionalImages,

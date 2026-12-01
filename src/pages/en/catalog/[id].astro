@@ -6,6 +6,7 @@ import catalog2Data from '@/data/catalog2.json';
 import { buildProductBreadcrumbSchema, buildProductSchema, SITE_URL } from '@/utils/seo';
 import { getCanonicalCategory } from '@/data/categories';
 import { extractDimensions, extractPacking, toCatalogSummary, type RawCatalogProduct } from '@/utils/catalogSummary';
+import { parsePrice } from '@/utils/pricing';
 
 export async function getStaticPaths() {
   const catalog2Ids = new Set((catalog2Data as RawCatalogProduct[]).map((p) => p?.id).filter(Boolean));
@@ -62,6 +63,7 @@ const productSchema = buildProductSchema({
   lang: 'en',
   dims,
   packing,
+  price: parsePrice(product.base_price),
 });
 
 const breadcrumbSchema = buildProductBreadcrumbSchema({
