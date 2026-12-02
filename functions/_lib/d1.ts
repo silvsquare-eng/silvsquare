@@ -13,8 +13,13 @@ export interface D1Database {
 
 export interface AdminEnv {
   DB?: D1Database;
+  'silvsquare-db'?: D1Database;
   COUPONS_CSV_URL?: string;
   ADMIN_API_SECRET?: string;
+}
+
+export function getDb(env: AdminEnv): D1Database | undefined {
+  return env.DB || env['silvsquare-db'];
 }
 
 export interface PagesContext<E = AdminEnv> {

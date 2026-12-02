@@ -1,4 +1,4 @@
-import { ensureD1Schema, jsonResponse, safeJsonParse, type PagesContext } from '../../_lib/d1';
+import { ensureD1Schema, getDb, jsonResponse, safeJsonParse, type PagesContext } from '../../_lib/d1';
 
 interface CouponRow {
   code: string;
@@ -57,13 +57,14 @@ function optionalPositive(val: unknown): number | null {
 
 export async function onRequestGet(context: PagesContext): Promise<Response> {
   const { env } = context;
-  if (!env.DB) {
+  const db = getDb(env);
+  if (!db) {
     return jsonResponse({ ok: false, error: 'DB_NOT_BOUND', message: 'قاعدة البيانات D1 غير مربوطة.' }, 503);
   }
 
   try {
-    await ensureD1Schema(env.DB);
-    const res = await env.DB.prepare(
+    await ensureD1Schema(db);
+    const res = await db.prepare(
       `SELECT code, type, value, scope, min_order, max_discount,
               included_products, included_categories, excluded_products,
               expires_at, active, label, note, created_at, updated_at
@@ -85,12 +86,13 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
 
 export async function onRequestPost(context: PagesContext): Promise<Response> {
   const { env, request } = context;
-  if (!env.DB) {
+  const db = getDb(env);
+  if (!db) {
     return jsonResponse({ ok: false, error: 'DB_NOT_BOUND', message: 'قاعدة البيانات D1 غير مربوطة.' }, 503);
   }
 
   try {
-    await ensureD1Schema(env.DB);
+    await ensureD1Schema(db);
     const body = (await request.json()) as Record<string, unknown>;
     const code = String(body.code || '').trim().toUpperCase().replace(/\s+/g, '');
     const type = body.type === 'fixed' ? 'fixed' : 'percent';
@@ -121,7 +123,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     const label = String(body.label || '').trim();
     const note = String(body.note || '').trim();
 
-    await env.DB.prepare(
+    await db.prepare(
       `INSERT INTO coupons (
         code, type, value, scope, min_order, max_discount,
         included_products, included_categories, excluded_products,
@@ -159,7 +161,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       )
       .run();
 
-    const saved = await env.DB.prepare(
+    const saved = await db.prepare(
       `SELECT code, type, value, scope, min_order, max_discount,
               included_products, included_categories, excluded_products,
               expires_at, active, label, note, created_at, updated_at
@@ -182,19 +184,20 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
 
 export async function onRequestDelete(context: PagesContext): Promise<Response> {
   const { env, request } = context;
-  if (!env.DB) {
+  const db = getDb(env);
+  if (!db) {
     return jsonResponse({ ok: false, error: 'DB_NOT_BOUND', message: 'قاعدة البيانات D1 غير مربوطة.' }, 503);
   }
 
   try {
-    await ensureD1Schema(env.DB);
+    await ensureD1Schema(db);
     const url = new URL(request.url);
     const code = (url.searchParams.get('code') || '').trim().toUpperCase();
     if (!code) {
       return jsonResponse({ ok: false, error: 'INVALID_CODE', message: 'كود الكوبون مطلوب.' }, 400);
     }
 
-    await env.DB.prepare(`DELETE FROM coupons WHERE code = ?`).bind(code).run();
+    await db.prepare(`DELETE FROM coupons WHERE code = ?`).bind(code).run();
     return jsonResponse({ ok: true, code });
   } catch (err) {
     return jsonResponse(

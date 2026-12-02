@@ -1,4 +1,4 @@
-import { ensureD1Schema, type PagesContext } from '../_lib/d1';
+import { ensureD1Schema, getDb, type PagesContext } from '../_lib/d1';
 
 interface OverrideRow {
   id: string;
@@ -15,8 +15,9 @@ interface OverrideRow {
  */
 export async function onRequestGet(context: PagesContext): Promise<Response> {
   const { env } = context;
+  const db = getDb(env);
 
-  if (!env.DB) {
+  if (!db) {
     return new Response(
       JSON.stringify({ ok: true, source: 'static', products: {}, settings: {} }),
       {
@@ -31,14 +32,14 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
   }
 
   try {
-    await ensureD1Schema(env.DB);
+    await ensureD1Schema(db);
     const [prodRes, settingsRes] = await Promise.all([
-      env.DB.prepare(
+      db.prepare(
         `SELECT id, base_price, printable, coupon_excluded, active
          FROM products
          WHERE base_price IS NOT NULL OR printable = 0 OR coupon_excluded = 1 OR active = 0`
       ).all<OverrideRow>(),
-      env.DB.prepare(
+      db.prepare(
         `SELECT key, value FROM settings
          WHERE key IN ('catalog.show_catalog2_nav', 'catalog.catalog2_label_ar', 'catalog.catalog2_label_en')`
       ).all<{ key: string; value: string }>(),

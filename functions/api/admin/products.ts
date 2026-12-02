@@ -1,4 +1,4 @@
-import { ensureD1Schema, jsonResponse, safeJsonParse, type PagesContext } from '../../_lib/d1';
+import { ensureD1Schema, getDb, jsonResponse, safeJsonParse, type PagesContext } from '../../_lib/d1';
 
 interface ProductRow {
   id: string;
@@ -50,12 +50,13 @@ function normalizePriceInput(val: unknown): number | null {
 
 export async function onRequestGet(context: PagesContext): Promise<Response> {
   const { env, request } = context;
-  if (!env.DB) {
+  const db = getDb(env);
+  if (!db) {
     return jsonResponse({ ok: false, error: 'DB_NOT_BOUND', message: 'قاعدة البيانات D1 غير مربوطة.' }, 503);
   }
 
   try {
-    await ensureD1Schema(env.DB);
+    await ensureD1Schema(db);
     const url = new URL(request.url);
     const q = (url.searchParams.get('q') || '').trim();
     const catalog = url.searchParams.get('catalog') || 'all';
@@ -98,8 +99,8 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     const whereClause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
 
     const [countRow, rowsRes, catsRes] = await Promise.all([
-      env.DB.prepare(`SELECT COUNT(*) as total FROM products ${whereClause}`).bind(...bindings).first<{ total: number }>(),
-      env.DB.prepare(
+      db.prepare(`SELECT COUNT(*) as total FROM products ${whereClause}`).bind(...bindings).first<{ total: number }>(),
+      db.prepare(
         `SELECT id, catalog_group, name, name_en, category, category_en, description, description_en,
                 base_price, printable, coupon_excluded, main_image, additional_images, model_3d, active, sort_order, updated_at
          FROM products ${whereClause}
@@ -108,7 +109,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
       )
         .bind(...bindings, limit, offset)
         .all<ProductRow>(),
-      env.DB.prepare(
+      db.prepare(
         `SELECT category, COUNT(*) as count FROM products WHERE active = 1 AND category != '' GROUP BY category ORDER BY count DESC`
       ).all<{ category: string; count: number }>(),
     ]);
@@ -131,12 +132,13 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
 
 export async function onRequestPost(context: PagesContext): Promise<Response> {
   const { env, request } = context;
-  if (!env.DB) {
+  const db = getDb(env);
+  if (!db) {
     return jsonResponse({ ok: false, error: 'DB_NOT_BOUND', message: 'قاعدة البيانات D1 غير مربوطة.' }, 503);
   }
 
   try {
-    await ensureD1Schema(env.DB);
+    await ensureD1Schema(db);
     const body = (await request.json()) as Record<string, unknown>;
     const id = String(body.id || '').trim();
     const name = String(body.name || '').trim();
@@ -153,7 +155,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       ? body.additional_images.filter((u): u is string => typeof u === 'string' && u.trim().length > 0)
       : [];
 
-    await env.DB.prepare(
+    await db.prepare(
       `INSERT INTO products (
         id, catalog_group, name, name_en, category, category_en, description, description_en,
         base_price, printable, coupon_excluded, main_image, additional_images, model_3d, active, updated_at
@@ -193,7 +195,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       )
       .run();
 
-    const updated = await env.DB.prepare(
+    const updated = await db.prepare(
       `SELECT id, catalog_group, name, name_en, category, category_en, description, description_en,
               base_price, printable, coupon_excluded, main_image, additional_images, model_3d, active, sort_order, updated_at
        FROM products WHERE id = ?`
@@ -215,12 +217,13 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
 
 export async function onRequestPatch(context: PagesContext): Promise<Response> {
   const { env, request } = context;
-  if (!env.DB) {
+  const db = getDb(env);
+  if (!db) {
     return jsonResponse({ ok: false, error: 'DB_NOT_BOUND', message: 'قاعدة البيانات D1 غير مربوطة.' }, 503);
   }
 
   try {
-    await ensureD1Schema(env.DB);
+    await ensureD1Schema(db);
     const body = (await request.json()) as {
       id?: string;
       ids?: string[];
@@ -288,7 +291,7 @@ export async function onRequestPatch(context: PagesContext): Promise<Response> {
     const BATCH_SIZE = 50;
     for (let i = 0; i < targetIds.length; i += BATCH_SIZE) {
       const chunk = targetIds.slice(i, i + BATCH_SIZE);
-      await env.DB.batch(chunk.map((id) => env.DB!.prepare(sql).bind(...values, id)));
+      await db.batch(chunk.map((id) => db.prepare(sql).bind(...values, id)));
     }
 
     return jsonResponse({
@@ -305,19 +308,20 @@ export async function onRequestPatch(context: PagesContext): Promise<Response> {
 
 export async function onRequestDelete(context: PagesContext): Promise<Response> {
   const { env, request } = context;
-  if (!env.DB) {
+  const db = getDb(env);
+  if (!db) {
     return jsonResponse({ ok: false, error: 'DB_NOT_BOUND', message: 'قاعدة البيانات D1 غير مربوطة.' }, 503);
   }
 
   try {
-    await ensureD1Schema(env.DB);
+    await ensureD1Schema(db);
     const url = new URL(request.url);
     const id = (url.searchParams.get('id') || '').trim();
     if (!id) {
       return jsonResponse({ ok: false, error: 'INVALID_INPUT', message: 'كود المنتج مطلوب.' }, 400);
     }
 
-    await env.DB.prepare(`UPDATE products SET active = 0, updated_at = datetime('now') WHERE id = ?`).bind(id).run();
+    await db.prepare(`UPDATE products SET active = 0, updated_at = datetime('now') WHERE id = ?`).bind(id).run();
     return jsonResponse({ ok: true, id });
   } catch (err) {
     return jsonResponse(

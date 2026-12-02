@@ -1,14 +1,9 @@
 import settingsData from '../../src/data/settings.json' with { type: 'json' };
-import { ensureD1Schema, safeJsonParse, type D1Database } from '../_lib/d1';
-
-interface Env {
-  DB?: D1Database;
-  COUPONS_CSV_URL?: string;
-}
+import { ensureD1Schema, getDb, safeJsonParse, type AdminEnv } from '../_lib/d1';
 
 interface PagesContext {
   request: Request;
-  env: Env;
+  env: AdminEnv;
 }
 
 interface D1CouponRow {
@@ -248,7 +243,7 @@ function jsonResponse(body: Record<string, unknown>, status = 200): Response {
   });
 }
 
-async function handleCouponValidation(codeRaw: string, env: Env): Promise<Response> {
+async function handleCouponValidation(codeRaw: string, env: AdminEnv): Promise<Response> {
   const cleanCode = codeRaw.trim().toUpperCase();
   if (!cleanCode) {
     return jsonResponse({
@@ -268,10 +263,11 @@ async function handleCouponValidation(codeRaw: string, env: Env): Promise<Respon
   }
 
   // 1. Primary source: Cloudflare D1 coupons table (instant, zero external fetch)
-  if (env.DB) {
+  const db = getDb(env);
+  if (db) {
     try {
-      await ensureD1Schema(env.DB);
-      const row = await env.DB.prepare(
+      await ensureD1Schema(db);
+      const row = await db.prepare(
         `SELECT code, type, value, scope, min_order, max_discount,
                 included_products, included_categories, excluded_products,
                 expires_at, active, label, note

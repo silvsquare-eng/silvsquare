@@ -1,5 +1,5 @@
 import settingsData from '../../../src/data/settings.json' with { type: 'json' };
-import { ensureD1Schema, jsonResponse, type PagesContext } from '../../_lib/d1';
+import { ensureD1Schema, getDb, jsonResponse, type PagesContext } from '../../_lib/d1';
 
 function flattenDefaults(obj: Record<string, unknown>, prefix = '', out: Record<string, string> = {}): Record<string, string> {
   for (const [k, v] of Object.entries(obj || {})) {
@@ -15,15 +15,16 @@ function flattenDefaults(obj: Record<string, unknown>, prefix = '', out: Record<
 
 export async function onRequestGet(context: PagesContext): Promise<Response> {
   const { env } = context;
+  const db = getDb(env);
   const merged = flattenDefaults(settingsData as unknown as Record<string, unknown>);
 
-  if (!env.DB) {
+  if (!db) {
     return jsonResponse({ ok: true, dbBound: false, settings: merged });
   }
 
   try {
-    await ensureD1Schema(env.DB);
-    const rows = await env.DB.prepare(`SELECT key, value FROM settings`).all<{ key: string; value: string }>();
+    await ensureD1Schema(db);
+    const rows = await db.prepare(`SELECT key, value FROM settings`).all<{ key: string; value: string }>();
     for (const row of rows.results || []) {
       if (row.key) merged[row.key] = row.value;
     }
@@ -38,12 +39,13 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
 
 export async function onRequestPost(context: PagesContext): Promise<Response> {
   const { env, request } = context;
-  if (!env.DB) {
+  const db = getDb(env);
+  if (!db) {
     return jsonResponse({ ok: false, error: 'DB_NOT_BOUND', message: 'قاعدة البيانات D1 غير مربوطة.' }, 503);
   }
 
   try {
-    await ensureD1Schema(env.DB);
+    await ensureD1Schema(db);
     const body = (await request.json()) as { settings?: Record<string, string | boolean | number> };
     const entries = Object.entries(body.settings || {}).filter(([k]) => k.trim().length > 0 && k.trim().length <= 120);
 
@@ -54,7 +56,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     const sql = `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, datetime('now'))
                  ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')`;
 
-    await env.DB.batch(entries.map(([k, v]) => env.DB!.prepare(sql).bind(k.trim(), String(v ?? ''))));
+    await db.batch(entries.map(([k, v]) => db.prepare(sql).bind(k.trim(), String(v ?? ''))));
 
     return jsonResponse({ ok: true, savedCount: entries.length });
   } catch (err) {

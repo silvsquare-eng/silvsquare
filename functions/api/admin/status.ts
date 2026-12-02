@@ -1,11 +1,12 @@
-import { ensureD1Schema, jsonResponse, type PagesContext } from '../../_lib/d1';
+import { ensureD1Schema, getDb, jsonResponse, type PagesContext } from '../../_lib/d1';
 
 export async function onRequestGet(context: PagesContext): Promise<Response> {
   const { env, request } = context;
+  const db = getDb(env);
   const accessEmail = request.headers.get('Cf-Access-Authenticated-User-Email') || null;
   const hasAdminSecret = Boolean((env.ADMIN_API_SECRET || '').trim());
 
-  if (!env.DB) {
+  if (!db) {
     return jsonResponse({
       ok: true,
       dbBound: false,
@@ -26,10 +27,10 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
   }
 
   try {
-    await ensureD1Schema(env.DB);
+    await ensureD1Schema(db);
 
     const [productStats, couponStats] = await Promise.all([
-      env.DB.prepare(
+      db.prepare(
         `SELECT
           COUNT(*) AS totalProducts,
           SUM(CASE WHEN catalog_group = 1 THEN 1 ELSE 0 END) AS catalog1Count,
@@ -39,7 +40,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
           SUM(CASE WHEN coupon_excluded = 1 THEN 1 ELSE 0 END) AS couponExcludedCount
         FROM products WHERE active = 1`
       ).first<Record<string, number>>(),
-      env.DB.prepare(
+      db.prepare(
         `SELECT
           COUNT(*) AS totalCoupons,
           SUM(CASE WHEN active = 1 THEN 1 ELSE 0 END) AS activeCoupons

@@ -1,4 +1,4 @@
-import { ensureD1Schema, jsonResponse, type PagesContext } from '../../_lib/d1';
+import { ensureD1Schema, getDb, jsonResponse, type PagesContext } from '../../_lib/d1';
 
 interface SeedProductPayload {
   id: string;
@@ -20,7 +20,8 @@ interface SeedProductPayload {
 
 export async function onRequestPost(context: PagesContext): Promise<Response> {
   const { env, request } = context;
-  if (!env.DB) {
+  const db = getDb(env);
+  if (!db) {
     return jsonResponse(
       {
         ok: false,
@@ -32,7 +33,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   }
 
   try {
-    await ensureD1Schema(env.DB);
+    await ensureD1Schema(db);
     const body = (await request.json().catch(() => ({}))) as {
       products?: SeedProductPayload[];
       overwriteExisting?: boolean;
@@ -77,7 +78,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
             typeof p.base_price === 'number' && Number.isFinite(p.base_price) && p.base_price > 0
               ? Math.round(p.base_price * 100) / 100
               : null;
-          return env.DB!.prepare(sql).bind(
+          return db.prepare(sql).bind(
             p.id.trim(),
             p.catalog_group === 2 ? 2 : 1,
             (p.name || p.id).trim(),
@@ -96,7 +97,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
           );
         });
 
-        await env.DB.batch(stmts);
+        await db.batch(stmts);
         imported += chunk.length;
       }
     }
