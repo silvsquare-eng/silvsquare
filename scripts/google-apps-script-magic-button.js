@@ -1,86 +1,140 @@
 /**
- * الزر السحري المحدّث لـ Google Sheets — المربع الفضي
- * يحدّث قاعدة البيانات Cloudflare D1 فوراً (خلال ثوانٍ)
- * واختيارياً يطلق إعادة بناء الصفحات الثابتة (Cloudflare Pages Deploy Hook) عند إضافة منتجات جديدة.
+ * المربع الفضي — Google Apps Script الموحّد (D1 فوري + Cloudflare Pages Deploy Hook + doPost)
  *
- * طريقة الإعداد في Google Sheets:
- * 1) الإضافات (Extensions) > Apps Script > الصق هذا الكود واحفظ.
- * 2) من إعدادات المشروع (Project Settings) > Script Properties أضف:
- *    - SYNC_WEBHOOK_SECRET : نفس المفتاح السري اللي أضفته في Cloudflare Pages (Variables and secrets)
- *    - CF_DEPLOY_HOOK_URL  : (اختياري) رابط Deploy Hook لبناء صفحات الـ SEO للمنتجات الجديدة
- * 3) اربط الزر المرسوم في الشيت بالدالة: triggerSilvSquareSync
+ * إعداد لمرة واحدة:
+ * من Apps Script > Project Settings > Script Properties أضف:
+ * 1) SYNC_WEBHOOK_SECRET : نفس المفتاح السري اللي أضفته في Cloudflare Pages (Settings > Variables and secrets)
+ * 2) CF_DEPLOY_HOOK_URL  : رابط Cloudflare Pages Deploy Hook (انسخه من الكود القديم)
  */
 
 var D1_SYNC_WEBHOOK_URL = "https://catalog.silvsquare.com/api/sync-webhook";
 
+function getConfig_() {
+  var props = PropertiesService.getScriptProperties();
+  return {
+    syncSecret: (props.getProperty("SYNC_WEBHOOK_SECRET") || "").trim(),
+    deployHook: (props.getProperty("CF_DEPLOY_HOOK_URL") || "").trim(),
+  };
+}
+
+function syncD1Now_(syncSecret) {
+  if (!syncSecret) {
+    return { ok: false, code: 0, message: "المفتاح SYNC_WEBHOOK_SECRET غير مضاف في Script Properties." };
+  }
+  var res = UrlFetchApp.fetch(D1_SYNC_WEBHOOK_URL, {
+    method: "post",
+    headers: { "X-Sync-Secret": syncSecret },
+    muteHttpExceptions: true,
+  });
+  var code = res.getResponseCode();
+  var text = res.getContentText();
+  var data = {};
+  try {
+    data = JSON.parse(text);
+  } catch (e) {}
+  return {
+    ok: code >= 200 && code < 300 && Boolean(data.ok),
+    code: code,
+    data: data,
+    message: data.message || text || ("HTTP " + code),
+  };
+}
+
+function triggerDeployHook_(deployHook) {
+  if (!deployHook || deployHook.indexOf("http") !== 0) return false;
+  try {
+    UrlFetchApp.fetch(deployHook, { method: "post", muteHttpExceptions: true });
+    return true;
+  } catch (err) {
+    console.error("Deploy hook error: " + err);
+    return false;
+  }
+}
+
+// 1. استقبال المنتج وكتابته في الشيت + تحديث D1 والموقع تلقائياً
+function doPost(e) {
+  try {
+    var sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+    var rowData = JSON.parse(e.postData.contents);
+
+    if (Array.isArray(rowData)) {
+      var prodId = rowData[0];
+      var data = sheet.getDataRange().getValues();
+      var foundRow = -1;
+
+      for (var i = 1; i < data.length; i++) {
+        if (data[i][0] == prodId) {
+          foundRow = i + 1;
+          break;
+        }
+      }
+
+      if (foundRow > 0) {
+        sheet.getRange(foundRow, 1, 1, rowData.length).setValues([rowData]);
+      } else {
+        sheet.appendRow(rowData);
+      }
+
+      var cfg = getConfig_();
+      var d1Result = cfg.syncSecret ? syncD1Now_(cfg.syncSecret) : { ok: false };
+      var deployed = triggerDeployHook_(cfg.deployHook);
+
+      return ContentService.createTextOutput(JSON.stringify({
+        status: "success",
+        id: prodId,
+        d1Synced: Boolean(d1Result.ok),
+        deployed: deployed,
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({ status: "error", message: err.toString() }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+}
+
+// 2. فحص حالة الرابط
+function doGet(e) {
+  return ContentService.createTextOutput(JSON.stringify({
+    status: "online",
+    message: "D1 sync and Auto-deploy are active!",
+  })).setMimeType(ContentService.MimeType.JSON);
+}
+
+// 3. قائمة المربع الفضي في الشيت
 function onOpen() {
   SpreadsheetApp.getUi()
-    .createMenu("المربع الفضي")
-    .addItem("تحديث النظام (D1 + الموقع) الآن", "triggerSilvSquareSync")
+    .createMenu("المربع الفضي 🥈")
+    .addItem("تحديث النظام (D1 + المتجر) 🚀", "manualDeploy")
     .addToUi();
 }
 
-function triggerSilvSquareSync() {
+// نفس اسم الدالة القديمة (manualDeploy) عشان أي زر مرسوم في الشيت يشتغل مباشرة بدون تعديل
+function manualDeploy() {
   var ui = SpreadsheetApp.getUi();
-  var confirm = ui.alert(
-    "تأكيد تحديث النظام",
-    "تبي تسحب كل المنتجات من الشيت وتحدّث نظام المربع الفضي (D1) الحين؟",
-    ui.ButtonSet.YES_NO
-  );
-  if (confirm !== ui.Button.YES) return;
+  var cfg = getConfig_();
 
-  var props = PropertiesService.getScriptProperties();
-  var secret = (props.getProperty("SYNC_WEBHOOK_SECRET") || "").trim();
-  var deployHookUrl = (props.getProperty("CF_DEPLOY_HOOK_URL") || "").trim();
-
-  if (!secret) {
+  var d1Result = syncD1Now_(cfg.syncSecret);
+  if (!d1Result.ok) {
     ui.alert(
-      "ناقص المفتاح السري",
-      "افتح Project Settings > Script Properties وأضف المفتاح SYNC_WEBHOOK_SECRET (نفس القيمة في Cloudflare Pages).",
+      "تعذّر تحديث قاعدة البيانات D1",
+      d1Result.message + "\n\nتأكد من إضافة SYNC_WEBHOOK_SECRET في Project Settings > Script Properties وفي Cloudflare Pages.",
       ui.ButtonSet.OK
     );
     return;
   }
 
-  try {
-    // 1) تحديث فوري لكل المنتجات في Cloudflare D1
-    var d1Res = UrlFetchApp.fetch(D1_SYNC_WEBHOOK_URL, {
-      method: "post",
-      headers: { "X-Sync-Secret": secret },
-      muteHttpExceptions: true,
-    });
+  var deployed = triggerDeployHook_(cfg.deployHook);
+  var summary =
+    "• تم تحديث " + d1Result.data.totalSynced + " منتج في النظام (D1) فوراً (" +
+    d1Result.data.catalog1Count + " أساسي + " + d1Result.data.catalog2Count + " جملة).";
 
-    var code = d1Res.getResponseCode();
-    var bodyText = d1Res.getContentText();
-    var data = {};
-    try {
-      data = JSON.parse(bodyText);
-    } catch (e) {}
-
-    if (code < 200 || code >= 300 || !data.ok) {
-      ui.alert(
-        "تعذّر التحديث (" + code + ")",
-        data.message || bodyText || "حدث خطأ غير متوقع أثناء الاتصال بالنظام.",
-        ui.ButtonSet.OK
-      );
-      return;
-    }
-
-    // 2) (اختياري) تشغيل Deploy Hook لبناء صفحات المنتجات الجديدة
-    var buildNote = "";
-    if (deployHookUrl) {
-      UrlFetchApp.fetch(deployHookUrl, { method: "post", muteHttpExceptions: true });
-      buildNote = "\n• وتم إرسال أمر بناء صفحات المنتجات الجديدة (يجهز خلال دقيقتين).";
-    }
-
-    ui.alert(
-      "تم التحديث بنجاح",
-      "• تم تحديث " + data.totalSynced + " منتج في النظام (D1) فوراً (" +
-        data.catalog1Count + " أساسي + " + data.catalog2Count + " جملة)." +
-        buildNote,
-      ui.ButtonSet.OK
-    );
-  } catch (err) {
-    ui.alert("خطأ اتصال", String(err), ui.ButtonSet.OK);
+  if (deployed) {
+    summary += "\n• وتم إرسال أمر تحديث صفحات الموقع (ينعكس خلال دقيقتين).";
   }
+
+  ui.alert("تم بنجاح! 🎉", summary, ui.ButtonSet.OK);
+}
+
+function triggerSilvSquareSync() {
+  manualDeploy();
 }
