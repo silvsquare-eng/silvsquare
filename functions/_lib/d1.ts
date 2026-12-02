@@ -16,6 +16,9 @@ export interface AdminEnv {
   'silvsquare-db'?: D1Database;
   COUPONS_CSV_URL?: string;
   ADMIN_API_SECRET?: string;
+  SYNC_WEBHOOK_SECRET?: string;
+  CATALOG_CSV_URL?: string;
+  CATALOG_2_CSV_URL?: string;
 }
 
 export function getDb(env: AdminEnv): D1Database | undefined {
