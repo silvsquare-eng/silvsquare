@@ -1,22 +1,18 @@
-import settingsData from '../../../src/data/settings.json' with { type: 'json' };
 import { ensureD1Schema, getDb, jsonResponse, type PagesContext } from '../../_lib/d1';
 
-function flattenDefaults(obj: Record<string, unknown>, prefix = '', out: Record<string, string> = {}): Record<string, string> {
-  for (const [k, v] of Object.entries(obj || {})) {
-    const fullKey = prefix ? `${prefix}.${k}` : k;
-    if (v !== null && typeof v === 'object' && !Array.isArray(v)) {
-      flattenDefaults(v as Record<string, unknown>, fullKey, out);
-    } else if (v !== undefined) {
-      out[fullKey] = typeof v === 'string' ? v : JSON.stringify(v);
-    }
-  }
-  return out;
-}
+const DEFAULT_SETTINGS: Record<string, string> = {
+  'brand.name': 'المربع الفضي | Silver Square',
+  'catalog.show_catalog2_nav': 'false',
+  'catalog.catalog2_label_ar': 'كتالوج الجملة',
+  'catalog.catalog2_label_en': 'Wholesale Catalog',
+  'links.whatsapp': '966542966582',
+  'links.phone': '546602454',
+};
 
 export async function onRequestGet(context: PagesContext): Promise<Response> {
   const { env } = context;
   const db = getDb(env);
-  const merged = flattenDefaults(settingsData as unknown as Record<string, unknown>);
+  const merged: Record<string, string> = { ...DEFAULT_SETTINGS };
 
   if (!db) {
     return jsonResponse({ ok: true, dbBound: false, settings: merged });

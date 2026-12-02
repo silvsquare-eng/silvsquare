@@ -1,4 +1,3 @@
-import settingsData from '../../src/data/settings.json' with { type: 'json' };
 import { ensureD1Schema, getDb, safeJsonParse, type AdminEnv } from '../_lib/d1';
 
 interface PagesContext {
@@ -316,11 +315,8 @@ async function handleCouponValidation(codeRaw: string, env: AdminEnv): Promise<R
         return jsonResponse({ valid: true, coupon });
       }
 
-      // If D1 is bound and has coupons (or no fallback sheet URL is configured), return not found
-      const configuredSheet = (
-        env.COUPONS_CSV_URL ||
-        ((settingsData as { coupons?: { csv_url?: string } })?.coupons?.csv_url ?? '')
-      ).trim();
+      // If D1 is bound and no fallback sheet URL is configured, return not found
+      const configuredSheet = (env.COUPONS_CSV_URL || '').trim();
       if (!configuredSheet) {
         return jsonResponse({
           valid: false,
@@ -334,10 +330,15 @@ async function handleCouponValidation(codeRaw: string, env: AdminEnv): Promise<R
     }
   }
 
-  const configuredUrl = (
-    env.COUPONS_CSV_URL ||
-    ((settingsData as { coupons?: { csv_url?: string } })?.coupons?.csv_url ?? '')
-  ).trim();
+  let configuredUrl = (env.COUPONS_CSV_URL || '').trim();
+  if (!configuredUrl && db) {
+    try {
+      const row = await db.prepare(`SELECT value FROM settings WHERE key = 'coupons.csv_url'`).first<{ value: string }>();
+      configuredUrl = (row?.value || '').trim();
+    } catch {
+      // ignore
+    }
+  }
 
   if (!configuredUrl || !isAllowedSheetUrl(configuredUrl)) {
     return jsonResponse({
