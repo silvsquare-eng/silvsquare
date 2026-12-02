@@ -1,12 +1,30 @@
 import settingsData from '../../src/data/settings.json' with { type: 'json' };
+import { ensureD1Schema, safeJsonParse, type D1Database } from '../_lib/d1';
 
 interface Env {
+  DB?: D1Database;
   COUPONS_CSV_URL?: string;
 }
 
 interface PagesContext {
   request: Request;
   env: Env;
+}
+
+interface D1CouponRow {
+  code: string;
+  type: 'percent' | 'fixed';
+  value: number;
+  scope: 'all' | 'selected';
+  min_order: number | null;
+  max_discount: number | null;
+  included_products: string;
+  included_categories: string;
+  excluded_products: string;
+  expires_at: string | null;
+  active: number;
+  label: string;
+  note: string;
 }
 
 type CouponType = 'percent' | 'fixed';
@@ -247,6 +265,77 @@ async function handleCouponValidation(codeRaw: string, env: Env): Promise<Respon
       message_ar: 'كود الخصم غير صحيح.',
       message_en: 'Invalid coupon code.',
     });
+  }
+
+  // 1. Primary source: Cloudflare D1 coupons table (instant, zero external fetch)
+  if (env.DB) {
+    try {
+      await ensureD1Schema(env.DB);
+      const row = await env.DB.prepare(
+        `SELECT code, type, value, scope, min_order, max_discount,
+                included_products, included_categories, excluded_products,
+                expires_at, active, label, note
+         FROM coupons WHERE code = ?`
+      )
+        .bind(cleanCode)
+        .first<D1CouponRow>();
+
+      if (row) {
+        if (row.active !== 1) {
+          return jsonResponse({
+            valid: false,
+            reason: 'INACTIVE',
+            message_ar: 'هذا الكوبون موقّف حالياً.',
+            message_en: 'This coupon is currently inactive.',
+          });
+        }
+        if (row.expires_at && isExpiredInRiyadh(row.expires_at)) {
+          return jsonResponse({
+            valid: false,
+            reason: 'EXPIRED',
+            message_ar: 'انتهت صلاحية هذا الكوبون.',
+            message_en: 'This coupon has expired.',
+          });
+        }
+
+        const includedProducts = safeJsonParse<string[]>(row.included_products, []);
+        const includedCategories = safeJsonParse<string[]>(row.included_categories, []);
+        const excludedProducts = safeJsonParse<string[]>(row.excluded_products, []);
+
+        const coupon: ValidatedCoupon = {
+          code: row.code,
+          type: row.type === 'fixed' ? 'fixed' : 'percent',
+          value: Number(row.value),
+          scope: row.scope === 'selected' ? 'selected' : 'all',
+          ...(row.min_order && Number(row.min_order) > 0 ? { minOrder: Number(row.min_order) } : {}),
+          ...(row.max_discount && Number(row.max_discount) > 0 ? { maxDiscount: Number(row.max_discount) } : {}),
+          ...(includedProducts.length > 0 ? { includedProducts } : {}),
+          ...(includedCategories.length > 0 ? { includedCategories } : {}),
+          ...(excludedProducts.length > 0 ? { excludedProducts } : {}),
+          ...(row.label ? { label: row.label } : {}),
+          ...(row.note ? { note: row.note } : {}),
+          ...(row.expires_at ? { expiresAt: row.expires_at } : {}),
+        };
+
+        return jsonResponse({ valid: true, coupon });
+      }
+
+      // If D1 is bound and has coupons (or no fallback sheet URL is configured), return not found
+      const configuredSheet = (
+        env.COUPONS_CSV_URL ||
+        ((settingsData as { coupons?: { csv_url?: string } })?.coupons?.csv_url ?? '')
+      ).trim();
+      if (!configuredSheet) {
+        return jsonResponse({
+          valid: false,
+          reason: 'INVALID_CODE',
+          message_ar: 'كود الخصم غير موجود أو غير صحيح.',
+          message_en: 'Coupon code not found.',
+        });
+      }
+    } catch {
+      // Fall through to sheet fallback if configured
+    }
   }
 
   const configuredUrl = (

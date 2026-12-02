@@ -11,7 +11,10 @@
     "preview": "astro preview",
     "sync": "node scripts/sync.js",
     "indexnow": "node scripts/indexnow.js",
-    "lint": "eslint src"
+    "lint": "eslint src",
+    "db:migrate:local": "wrangler d1 migrations apply silvsquare-db --local --config wrangler.local.jsonc",
+    "db:seed:local": "node scripts/generate-d1-seed.js && wrangler d1 execute silvsquare-db --local --config wrangler.local.jsonc --file=exports/d1_seed.sql",
+    "dev:cf": "wrangler pages dev dist --config wrangler.local.jsonc"
   },
   "overrides": {
     "@astrojs/tailwind": {

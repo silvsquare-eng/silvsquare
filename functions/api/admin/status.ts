@@ -1,0 +1,80 @@
+import { ensureD1Schema, jsonResponse, type PagesContext } from '../../_lib/d1';
+
+export async function onRequestGet(context: PagesContext): Promise<Response> {
+  const { env, request } = context;
+  const accessEmail = request.headers.get('Cf-Access-Authenticated-User-Email') || null;
+  const hasAdminSecret = Boolean((env.ADMIN_API_SECRET || '').trim());
+
+  if (!env.DB) {
+    return jsonResponse({
+      ok: true,
+      dbBound: false,
+      initialized: false,
+      accessEmail,
+      hasAdminSecret,
+      counts: {
+        totalProducts: 0,
+        catalog1Count: 0,
+        catalog2Count: 0,
+        pricedCount: 0,
+        nonPrintableCount: 0,
+        couponExcludedCount: 0,
+        totalCoupons: 0,
+        activeCoupons: 0,
+      },
+    });
+  }
+
+  try {
+    await ensureD1Schema(env.DB);
+
+    const [productStats, couponStats] = await Promise.all([
+      env.DB.prepare(
+        `SELECT
+          COUNT(*) AS totalProducts,
+          SUM(CASE WHEN catalog_group = 1 THEN 1 ELSE 0 END) AS catalog1Count,
+          SUM(CASE WHEN catalog_group = 2 THEN 1 ELSE 0 END) AS catalog2Count,
+          SUM(CASE WHEN base_price IS NOT NULL AND base_price > 0 THEN 1 ELSE 0 END) AS pricedCount,
+          SUM(CASE WHEN printable = 0 THEN 1 ELSE 0 END) AS nonPrintableCount,
+          SUM(CASE WHEN coupon_excluded = 1 THEN 1 ELSE 0 END) AS couponExcludedCount
+        FROM products WHERE active = 1`
+      ).first<Record<string, number>>(),
+      env.DB.prepare(
+        `SELECT
+          COUNT(*) AS totalCoupons,
+          SUM(CASE WHEN active = 1 THEN 1 ELSE 0 END) AS activeCoupons
+        FROM coupons`
+      ).first<Record<string, number>>(),
+    ]);
+
+    const totalProducts = Number(productStats?.totalProducts || 0);
+
+    return jsonResponse({
+      ok: true,
+      dbBound: true,
+      initialized: totalProducts > 0,
+      accessEmail,
+      hasAdminSecret,
+      counts: {
+        totalProducts,
+        catalog1Count: Number(productStats?.catalog1Count || 0),
+        catalog2Count: Number(productStats?.catalog2Count || 0),
+        pricedCount: Number(productStats?.pricedCount || 0),
+        nonPrintableCount: Number(productStats?.nonPrintableCount || 0),
+        couponExcludedCount: Number(productStats?.couponExcludedCount || 0),
+        totalCoupons: Number(couponStats?.totalCoupons || 0),
+        activeCoupons: Number(couponStats?.activeCoupons || 0),
+      },
+    });
+  } catch (err) {
+    return jsonResponse(
+      {
+        ok: false,
+        dbBound: true,
+        error: 'DB_ERROR',
+        message: err instanceof Error ? err.message : 'Database error',
+      },
+      500
+    );
+  }
+}

@@ -4,6 +4,7 @@ import { ProductCard } from '@/components/ProductCard';
 import type { CatalogProductSummary } from '@/components/ProductCard';
 import { SITE_CONFIG, isCatalog2VisibleInNav, getCatalog2Label } from '@/config/site';
 import { useQuoteCart } from '@/stores/quoteCart';
+import { useLiveOverrides } from '@/stores/liveOverrides';
 import { describeCoupon } from '@/utils/pricing';
 
 const PAGE_SIZE = 24;
@@ -38,6 +39,7 @@ export function CatalogPage({
   pageSubtitle?: string;
 }) {
   const { totalCount: cartCount, openQuoteDrawer, appliedCoupon, removeAppliedCoupon, hydrateQuoteCart } = useQuoteCart();
+  const liveOverrides = useLiveOverrides();
 
   useEffect(() => {
     hydrateQuoteCart();
@@ -104,9 +106,26 @@ export function CatalogPage({
     quoteBasket: lang === 'en' ? 'Quote Basket' : 'سلة التسعيرة',
   };
 
+  const mergedProducts = useMemo(() => {
+    if (liveOverrides.source !== 'd1') return allProducts;
+    const map = liveOverrides.products;
+    return allProducts
+      .filter((p) => !map[p.id]?.h)
+      .map((p) => {
+        const ov = map[p.id];
+        if (!ov) return p;
+        return {
+          ...p,
+          ...(ov.p !== undefined ? { price: ov.p ?? undefined } : {}),
+          ...(ov.pr === false ? { printable: false } : {}),
+          ...(ov.ex ? { coupon_excluded: true } : {}),
+        };
+      });
+  }, [allProducts, liveOverrides]);
+
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const list = allProducts.filter((p) => {
+    const list = mergedProducts.filter((p) => {
       if (selectedCategorySlug !== 'all' && p.categorySlug !== selectedCategorySlug) return false;
       if (!q) return true;
       const hay = `${p.id || ''} ${p.name || ''} ${p.category || ''} ${p.dims || ''} ${p.packing || ''} ${p.description || ''}`.toLowerCase();
@@ -120,7 +139,7 @@ export function CatalogPage({
       return [...list].sort((a, b) => (b.additional_images?.length || 0) - (a.additional_images?.length || 0));
     }
     return list;
-  }, [allProducts, selectedCategorySlug, searchQuery, sortBy, lang]);
+  }, [mergedProducts, selectedCategorySlug, searchQuery, sortBy, lang]);
 
   const effectiveTotal =
     !loadedFull && selectedCategorySlug === 'all' && !searchQuery.trim()

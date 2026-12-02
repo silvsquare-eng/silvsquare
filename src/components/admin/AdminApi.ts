@@ -1,0 +1,180 @@
+export interface AdminStatus {
+  ok: boolean;
+  dbBound: boolean;
+  initialized: boolean;
+  accessEmail: string | null;
+  hasAdminSecret: boolean;
+  counts: {
+    totalProducts: number;
+    catalog1Count: number;
+    catalog2Count: number;
+    pricedCount: number;
+    nonPrintableCount: number;
+    couponExcludedCount: number;
+    totalCoupons: number;
+    activeCoupons: number;
+  };
+}
+
+export interface AdminProduct {
+  id: string;
+  catalog_group: number;
+  name: string;
+  name_en: string;
+  category: string;
+  category_en: string;
+  description: string;
+  description_en: string;
+  base_price: number | null;
+  printable: boolean;
+  coupon_excluded: boolean;
+  main_image: string;
+  additional_images: string[];
+  model_3d: string;
+  active: boolean;
+  updated_at?: string;
+}
+
+export interface AdminCoupon {
+  code: string;
+  type: 'percent' | 'fixed';
+  value: number;
+  scope: 'all' | 'selected';
+  minOrder: number | null;
+  maxDiscount: number | null;
+  includedProducts: string[];
+  includedCategories: string[];
+  excludedProducts: string[];
+  expiresAt: string;
+  active: boolean;
+  label: string;
+  note: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+const ADMIN_KEY_STORAGE = 'ss_admin_key_v1';
+
+export function getStoredAdminKey(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    return sessionStorage.getItem(ADMIN_KEY_STORAGE) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function setStoredAdminKey(key: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (key.trim()) sessionStorage.setItem(ADMIN_KEY_STORAGE, key.trim());
+    else sessionStorage.removeItem(ADMIN_KEY_STORAGE);
+  } catch {
+    // ignore
+  }
+}
+
+export async function adminFetch<T>(url: string, init?: RequestInit): Promise<T> {
+  const key = getStoredAdminKey();
+  const headers: Record<string, string> = {
+    ...(init?.headers as Record<string, string> | undefined),
+  };
+  if (init?.body && !headers['Content-Type']) {
+    headers['Content-Type'] = 'application/json';
+  }
+  if (key) {
+    headers['X-Admin-Key'] = key;
+  }
+
+  const res = await fetch(url, { ...init, headers });
+  const ct = res.headers.get('content-type') || '';
+  if (!ct.includes('application/json')) {
+    throw new Error('واجهة D1 API غير نشطة في هذه البيئة (شغّل على Cloudflare Pages أو wrangler pages dev).');
+  }
+  const data = (await res.json()) as T & { ok?: boolean; error?: string; message?: string };
+  if (!res.ok) {
+    const err = new Error(data.message || `HTTP ${res.status}`) as Error & { code?: string; status?: number };
+    err.code = data.error;
+    err.status = res.status;
+    throw err;
+  }
+  return data;
+}
+
+interface StaticCatalogJsonItem {
+  id: string;
+  name: string;
+  category?: string;
+  description?: string;
+  main_image?: string;
+  additional_images?: string[];
+  price?: number;
+  printable?: boolean;
+  coupon_excluded?: boolean;
+  model_3d?: string;
+}
+
+/**
+ * Fetches the built-in static catalog JSON endpoints and imports all 1,356 products
+ * into Cloudflare D1 in clean chunks with live progress reporting.
+ */
+export async function seedCatalogsIntoD1(
+  onProgress?: (done: number, total: number) => void,
+  overwriteExisting = false
+): Promise<{ imported: number }> {
+  const [r1, r2] = await Promise.all([fetch('/data/catalog1.json'), fetch('/data/catalog2.json')]);
+  const j1 = r1.ok ? ((await r1.json()) as { ar?: StaticCatalogJsonItem[]; en?: StaticCatalogJsonItem[] }) : { ar: [], en: [] };
+  const j2 = r2.ok ? ((await r2.json()) as { ar?: StaticCatalogJsonItem[]; en?: StaticCatalogJsonItem[] }) : { ar: [], en: [] };
+
+  const enMap = new Map<string, StaticCatalogJsonItem>();
+  for (const item of [...(j1.en || []), ...(j2.en || [])]) {
+    if (item?.id) enMap.set(item.id, item);
+  }
+
+  const seen = new Set<string>();
+  const combined: Record<string, unknown>[] = [];
+
+  const pushGroup = (items: StaticCatalogJsonItem[], group: number) => {
+    items.forEach((p, idx) => {
+      if (!p?.id || seen.has(p.id)) return;
+      seen.add(p.id);
+      const en = enMap.get(p.id);
+      combined.push({
+        id: p.id,
+        catalog_group: group,
+        name: p.name,
+        name_en: en?.name || '',
+        category: p.category || '',
+        category_en: en?.category || '',
+        description: p.description || '',
+        description_en: en?.description || '',
+        base_price: typeof p.price === 'number' && p.price > 0 ? p.price : null,
+        printable: p.printable !== false,
+        coupon_excluded: Boolean(p.coupon_excluded),
+        main_image: p.main_image || '',
+        additional_images: p.additional_images || [],
+        model_3d: p.model_3d || '',
+        sort_order: idx,
+      });
+    });
+  };
+
+  pushGroup(j1.ar || [], 1);
+  pushGroup(j2.ar || [], 2);
+
+  const CHUNK_SIZE = 150;
+  let imported = 0;
+  onProgress?.(0, combined.length);
+
+  for (let i = 0; i < combined.length; i += CHUNK_SIZE) {
+    const chunk = combined.slice(i, i + CHUNK_SIZE);
+    await adminFetch('/api/admin/bootstrap', {
+      method: 'POST',
+      body: JSON.stringify({ products: chunk, overwriteExisting }),
+    });
+    imported += chunk.length;
+    onProgress?.(imported, combined.length);
+  }
+
+  return { imported };
+}

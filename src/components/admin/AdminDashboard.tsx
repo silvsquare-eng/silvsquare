@@ -1,0 +1,1559 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  LayoutDashboard,
+  Package,
+  Ticket,
+  Settings,
+  Search,
+  Plus,
+  ExternalLink,
+  Database,
+  Printer,
+  Ban,
+  Check,
+  Copy,
+  Download,
+  RefreshCw,
+  Loader2,
+  Menu,
+  X,
+  ShieldCheck,
+  AlertTriangle,
+  Tag,
+  ChevronRight,
+  ChevronLeft,
+  KeyRound,
+} from 'lucide-react';
+import {
+  StripeBadge,
+  StripeMetricCard,
+  StripePageHeader,
+  StripeSwitch,
+} from './AdminPrimitives';
+import {
+  adminFetch,
+  getStoredAdminKey,
+  seedCatalogsIntoD1,
+  setStoredAdminKey,
+  type AdminCoupon,
+  type AdminProduct,
+  type AdminStatus,
+} from './AdminApi';
+import { ProductDrawer } from './ProductDrawer';
+import { CouponDrawer } from './CouponDrawer';
+import { formatSAR } from '@/utils/pricing';
+import { SITE_CONFIG } from '@/config/site';
+
+type NavTab = 'overview' | 'products' | 'coupons' | 'settings';
+
+export function AdminDashboard() {
+  const [activeTab, setActiveTab] = useState<NavTab>('overview');
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
+  // Status & auth
+  const [status, setStatus] = useState<AdminStatus | null>(null);
+  const [statusLoading, setStatusLoading] = useState(true);
+  const [authRequired, setAuthRequired] = useState(false);
+  const [adminKeyInput, setAdminKeyInput] = useState(() => getStoredAdminKey());
+  const [toast, setToast] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
+
+  // Bootstrap / seeding
+  const [seeding, setSeeding] = useState(false);
+  const [seedProgress, setSeedProgress] = useState<{ done: number; total: number }>({ done: 0, total: 0 });
+
+  // Products state
+  const [products, setProducts] = useState<AdminProduct[]>([]);
+  const [productsTotal, setProductsTotal] = useState(0);
+  const [categories, setCategories] = useState<{ category: string; count: number }[]>([]);
+  const [productsLoading, setProductsLoading] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [catalogFilter, setCatalogFilter] = useState<'all' | '1' | '2'>('all');
+  const [categoryFilter, setCategoryFilter] = useState('all');
+  const [priceFilter, setPriceFilter] = useState<'all' | 'priced' | 'unpriced'>('all');
+  const [printFilter, setPrintFilter] = useState<'all' | 'printable' | 'no_print' | 'coupon_excluded'>('all');
+  const [page, setPage] = useState(1);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [inlinePrices, setInlinePrices] = useState<Record<string, string>>({});
+  const [bulkPriceInput, setBulkPriceInput] = useState('');
+  const [bulkBusy, setBulkBusy] = useState(false);
+
+  // Coupons state
+  const [coupons, setCoupons] = useState<AdminCoupon[]>([]);
+  const [couponsLoading, setCouponsLoading] = useState(false);
+  const [copiedCode, setCopiedCode] = useState('');
+
+  // Settings state
+  const [settingsMap, setSettingsMap] = useState<Record<string, string>>({});
+  const [settingsSaving, setSettingsSaving] = useState(false);
+
+  // Drawers
+  const [productDrawerOpen, setProductDrawerOpen] = useState(false);
+  const [editingProduct, setEditingProduct] = useState<AdminProduct | null>(null);
+  const [couponDrawerOpen, setCouponDrawerOpen] = useState(false);
+  const [editingCoupon, setEditingCoupon] = useState<AdminCoupon | null>(null);
+
+  const showToast = useCallback((tone: 'success' | 'error', text: string) => {
+    setToast({ tone, text });
+    setTimeout(() => {
+      setToast((curr) => (curr?.text === text ? null : curr));
+    }, 3500);
+  }, []);
+
+  const loadStatus = useCallback(async () => {
+    setStatusLoading(true);
+    try {
+      const data = await adminFetch<AdminStatus>('/api/admin/status');
+      setStatus(data);
+      setAuthRequired(false);
+    } catch (err) {
+      const e = err as Error & { status?: number };
+      if (e.status === 401) {
+        setAuthRequired(true);
+      } else {
+        showToast('error', e.message || 'تعذّر الاتصال بخادم الإدارة.');
+      }
+    } finally {
+      setStatusLoading(false);
+    }
+  }, [showToast]);
+
+  const loadProducts = useCallback(async () => {
+    if (!status?.dbBound) return;
+    setProductsLoading(true);
+    try {
+      const params = new URLSearchParams({
+        page: String(page),
+        limit: '40',
+        catalog: catalogFilter,
+        category: categoryFilter,
+        priceFilter,
+        printFilter,
+      });
+      if (searchQuery.trim()) params.set('q', searchQuery.trim());
+
+      const res = await adminFetch<{
+        items: AdminProduct[];
+        total: number;
+        categories: { category: string; count: number }[];
+      }>(`/api/admin/products?${params.toString()}`);
+
+      setProducts(res.items || []);
+      setProductsTotal(res.total || 0);
+      setCategories(res.categories || []);
+      setInlinePrices({});
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'تعذّر تحميل المنتجات.');
+    } finally {
+      setProductsLoading(false);
+    }
+  }, [status?.dbBound, page, catalogFilter, categoryFilter, priceFilter, printFilter, searchQuery, showToast]);
+
+  const loadCoupons = useCallback(async () => {
+    if (!status?.dbBound) return;
+    setCouponsLoading(true);
+    try {
+      const res = await adminFetch<{ items: AdminCoupon[] }>('/api/admin/coupons');
+      setCoupons(res.items || []);
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'تعذّر تحميل الكوبونات.');
+    } finally {
+      setCouponsLoading(false);
+    }
+  }, [status?.dbBound, showToast]);
+
+  const loadSettings = useCallback(async () => {
+    try {
+      const res = await adminFetch<{ settings: Record<string, string> }>('/api/admin/settings');
+      setSettingsMap(res.settings || {});
+    } catch {
+      // ignore if DB not bound
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadStatus();
+  }, [loadStatus]);
+
+  useEffect(() => {
+    if (!status?.dbBound) return;
+    void loadCoupons();
+    void loadSettings();
+  }, [status?.dbBound, loadCoupons, loadSettings]);
+
+  useEffect(() => {
+    if (!status?.dbBound) return;
+    const timer = setTimeout(() => {
+      void loadProducts();
+    }, 180);
+    return () => clearTimeout(timer);
+  }, [status?.dbBound, loadProducts]);
+
+  const handleBootstrapSeed = async (overwriteExisting = false) => {
+    setSeeding(true);
+    try {
+      const res = await seedCatalogsIntoD1(
+        (done, total) => setSeedProgress({ done, total }),
+        overwriteExisting
+      );
+      showToast('success', `تمت مزامنة ${res.imported} منتج إلى قاعدة البيانات D1 بنجاح.`);
+      await loadStatus();
+      await loadProducts();
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'تعذّر استيراد الكتالوج.');
+    } finally {
+      setSeeding(false);
+    }
+  };
+
+  const handleInlinePriceSave = async (product: AdminProduct) => {
+    const raw = inlinePrices[product.id];
+    if (raw === undefined) return;
+    const trimmed = raw.trim();
+    const nextPrice = trimmed ? Number(trimmed) : null;
+    if (trimmed && (!Number.isFinite(nextPrice) || (nextPrice as number) <= 0)) {
+      showToast('error', 'أدخل رقماً صحيحاً أكبر من صفر.');
+      return;
+    }
+    if (nextPrice === product.base_price) return;
+
+    try {
+      await adminFetch('/api/admin/products', {
+        method: 'PATCH',
+        body: JSON.stringify({ id: product.id, patch: { base_price: nextPrice } }),
+      });
+      setProducts((prev) =>
+        prev.map((p) => (p.id === product.id ? { ...p, base_price: nextPrice } : p))
+      );
+      showToast('success', `تم حفظ سعر ${product.id} فوراً.`);
+      void loadStatus();
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'تعذّر حفظ السعر.');
+    }
+  };
+
+  const handleToggleProductFlag = async (
+    product: AdminProduct,
+    field: 'printable' | 'coupon_excluded',
+    value: boolean
+  ) => {
+    try {
+      await adminFetch('/api/admin/products', {
+        method: 'PATCH',
+        body: JSON.stringify({ id: product.id, patch: { [field]: value } }),
+      });
+      setProducts((prev) =>
+        prev.map((p) => (p.id === product.id ? { ...p, [field]: value } : p))
+      );
+      showToast('success', `تم تحديث ${product.id} فوراً.`);
+      void loadStatus();
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'تعذّر التحديث.');
+    }
+  };
+
+  const handleBulkPatch = async (patch: Record<string, unknown>, successMsg: string) => {
+    if (selectedIds.length === 0) return;
+    setBulkBusy(true);
+    try {
+      await adminFetch('/api/admin/products', {
+        method: 'PATCH',
+        body: JSON.stringify({ ids: selectedIds, patch }),
+      });
+      showToast('success', `${successMsg} (${selectedIds.length} منتج)`);
+      setSelectedIds([]);
+      setBulkPriceInput('');
+      await Promise.all([loadProducts(), loadStatus()]);
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'تعذّر التحديث الجماعي.');
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const handleCreateCouponFromSelection = () => {
+    if (selectedIds.length === 0) return;
+    setEditingCoupon({
+      code: '',
+      type: 'percent',
+      value: 10,
+      scope: 'selected',
+      minOrder: null,
+      maxDiscount: null,
+      includedProducts: [...selectedIds],
+      includedCategories: [],
+      excludedProducts: [],
+      expiresAt: '',
+      active: true,
+      label: '',
+      note: '',
+    });
+    setCouponDrawerOpen(true);
+  };
+
+  const handleToggleCouponActive = async (coupon: AdminCoupon, nextActive: boolean) => {
+    try {
+      await adminFetch('/api/admin/coupons', {
+        method: 'POST',
+        body: JSON.stringify({ ...coupon, active: nextActive }),
+      });
+      setCoupons((prev) =>
+        prev.map((c) => (c.code === coupon.code ? { ...c, active: nextActive } : c))
+      );
+      showToast('success', nextActive ? `تم تفعيل الكوبون ${coupon.code}` : `تم إيقاف الكوبون ${coupon.code}`);
+      void loadStatus();
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'تعذّر تحديث الكوبون.');
+    }
+  };
+
+  const handleCopyLink = async (text: string, tag: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedCode(tag);
+      showToast('success', 'تم نسخ الرابط.');
+      setTimeout(() => setCopiedCode(''), 2000);
+    } catch {
+      showToast('error', 'تعذّر النسخ التلقائي.');
+    }
+  };
+
+  const handleSaveSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSettingsSaving(true);
+    try {
+      await adminFetch('/api/admin/settings', {
+        method: 'POST',
+        body: JSON.stringify({
+          settings: {
+            'catalog.show_catalog2_nav': settingsMap['catalog.show_catalog2_nav'] || 'false',
+            'catalog.catalog2_label_ar': settingsMap['catalog.catalog2_label_ar'] || 'كتالوج الجملة',
+            'catalog.catalog2_label_en': settingsMap['catalog.catalog2_label_en'] || 'Wholesale Catalog',
+            'links.whatsapp': settingsMap['links.whatsapp'] || SITE_CONFIG.links?.whatsapp || '',
+            'links.phone': settingsMap['links.phone'] || SITE_CONFIG.links?.phone || '',
+          },
+        }),
+      });
+      showToast('success', 'تم حفظ الإعدادات في D1 بنجاح.');
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'تعذّر حفظ الإعدادات.');
+    } finally {
+      setSettingsSaving(false);
+    }
+  };
+
+  const handleExportCsv = async () => {
+    try {
+      const res = await adminFetch<{ items: AdminProduct[] }>('/api/admin/products?limit=200&page=1');
+      const rows = [
+        ['id', 'catalog_group', 'name', 'category', 'base_price', 'printable', 'coupon_excluded'],
+        ...(res.items || []).map((p) => [
+          p.id,
+          String(p.catalog_group),
+          p.name,
+          p.category,
+          p.base_price ?? '',
+          p.printable ? 'نعم' : 'لا',
+          p.coupon_excluded ? 'نعم' : 'لا',
+        ]),
+      ];
+      const csv =
+        '\uFEFF' +
+        rows
+          .map((r) => r.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(','))
+          .join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `silvsquare-products-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('success', 'تم تنزيل ملف CSV.');
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'تعذّر التصدير.');
+    }
+  };
+
+  const categoryNames = useMemo(() => categories.map((c) => c.category), [categories]);
+  const totalPages = Math.max(1, Math.ceil(productsTotal / 40));
+  const allVisibleSelected =
+    products.length > 0 && products.every((p) => selectedIds.includes(p.id));
+
+  const toggleSelectAllVisible = () => {
+    if (allVisibleSelected) {
+      const visibleSet = new Set(products.map((p) => p.id));
+      setSelectedIds((prev) => prev.filter((id) => !visibleSet.has(id)));
+    } else {
+      setSelectedIds((prev) => Array.from(new Set([...prev, ...products.map((p) => p.id)])));
+    }
+  };
+
+  const toggleSelectOne = (id: string) => {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const navItems: { id: NavTab; label: string; icon: typeof LayoutDashboard; count?: number }[] = [
+    { id: 'overview', label: 'نظرة عامة', icon: LayoutDashboard },
+    { id: 'products', label: 'المنتجات والأسعار', icon: Package, count: status?.counts.totalProducts },
+    { id: 'coupons', label: 'الكوبونات والعروض', icon: Ticket, count: status?.counts.activeCoupons },
+    { id: 'settings', label: 'الإعدادات والمندوبون', icon: Settings },
+  ];
+
+  // Auth Key Gate (only when ADMIN_API_SECRET is configured without Cloudflare Access)
+  if (authRequired) {
+    return (
+      <div className="min-h-[100dvh] bg-[#F7F9FC] flex items-center justify-center p-4" dir="rtl">
+        <div className="w-full max-w-sm bg-white rounded-2xl border border-[#E3E8EE] shadow-sm p-6 space-y-4">
+          <div className="w-11 h-11 rounded-xl bg-[#0A2540] text-white flex items-center justify-center">
+            <KeyRound className="w-5 h-5" />
+          </div>
+          <div>
+            <h1 className="text-lg font-bold text-[#0A2540]">دخول لوحة إدارة المربع الفضي</h1>
+            <p className="text-xs text-[#596780] mt-1">أدخل مفتاح الإدارة للمتابعة إلى قاعدة البيانات D1.</p>
+          </div>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              setStoredAdminKey(adminKeyInput);
+              void loadStatus();
+            }}
+            className="space-y-3"
+          >
+            <input
+              type="password"
+              value={adminKeyInput}
+              onChange={(e) => setAdminKeyInput(e.target.value)}
+              placeholder="ADMIN_API_SECRET"
+              dir="ltr"
+              required
+              className="w-full rounded-lg border border-[#E3E8EE] px-3 py-2.5 text-xs font-mono text-left focus:outline-none focus:border-[#0A2540]"
+            />
+            <button
+              type="submit"
+              className="w-full py-2.5 rounded-lg bg-[#0A2540] hover:bg-[#1A365D] text-white text-xs font-semibold transition-colors"
+            >
+              تسجيل الدخول
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-[100dvh] bg-[#F7F9FC] text-[#0A2540] flex" dir="rtl">
+      {/* Desktop Fixed RTL Sidebar (Stripe style) */}
+      <aside className="hidden lg:flex lg:flex-col lg:w-60 lg:fixed lg:inset-y-0 lg:right-0 bg-white border-l border-[#E3E8EE] z-30">
+        <div className="h-14 px-5 flex items-center gap-2.5 border-b border-[#E3E8EE]">
+          <img src="/logo.jpg" alt="المربع الفضي" className="w-7 h-7 rounded-lg object-cover border border-[#E3E8EE]" />
+          <div className="min-w-0">
+            <p className="text-sm font-bold text-[#0A2540] truncate">المربع الفضي</p>
+            <p className="text-[10px] font-medium text-[#596780]">لوحة الإدارة • D1</p>
+          </div>
+        </div>
+
+        <nav className="flex-1 p-3 space-y-1">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveTab(item.id)}
+                className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-[13px] font-semibold transition-colors ${
+                  active
+                    ? 'bg-[#FFF3EB] text-[#E86011]'
+                    : 'text-[#475569] hover:bg-[#F7F9FC] hover:text-[#0A2540]'
+                }`}
+              >
+                <span className="flex items-center gap-2.5">
+                  <Icon className="w-4 h-4 shrink-0" />
+                  {item.label}
+                </span>
+                {typeof item.count === 'number' && item.count > 0 && (
+                  <span
+                    className={`text-[11px] tabular-nums px-1.5 py-0.5 rounded-md ${
+                      active ? 'bg-[#E86011]/15 text-[#E86011]' : 'bg-[#F1F5F9] text-[#596780]'
+                    }`}
+                  >
+                    {item.count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="p-3 border-t border-[#E3E8EE] space-y-2">
+          <div className="px-3 py-2 rounded-lg bg-[#F7F9FC] border border-[#E3E8EE] flex items-center justify-between text-[11px]">
+            <span className="flex items-center gap-1.5 font-semibold text-[#475569]">
+              <Database className="w-3.5 h-3.5 text-[#0E9F6E]" />
+              Cloudflare D1
+            </span>
+            <StripeBadge tone={status?.dbBound ? 'success' : 'warning'}>
+              {status?.dbBound ? 'متصل' : 'غير مربوط'}
+            </StripeBadge>
+          </div>
+          <a
+            href="/catalog/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-[#E3E8EE] text-xs font-semibold text-[#475569] hover:text-[#0A2540] hover:bg-[#F7F9FC] transition-colors"
+          >
+            <ExternalLink className="w-3.5 h-3.5" />
+            معاينة الكتالوج
+          </a>
+        </div>
+      </aside>
+
+      {/* Mobile Nav Overlay */}
+      {mobileNavOpen && (
+        <div className="lg:hidden fixed inset-0 z-50 flex">
+          <div className="w-64 bg-white h-full shadow-2xl border-l border-[#E3E8EE] flex flex-col">
+            <div className="h-14 px-4 flex items-center justify-between border-b border-[#E3E8EE]">
+              <span className="text-sm font-bold text-[#0A2540]">إدارة المربع الفضي</span>
+              <button type="button" onClick={() => setMobileNavOpen(false)} className="p-1.5 text-[#596780]">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <nav className="flex-1 p-3 space-y-1">
+              {navItems.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveTab(item.id);
+                      setMobileNavOpen(false);
+                    }}
+                    className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-semibold ${
+                      activeTab === item.id ? 'bg-[#FFF3EB] text-[#E86011]' : 'text-[#475569]'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4" />
+                    {item.label}
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
+          <button
+            type="button"
+            aria-label="إغلاق القائمة"
+            className="flex-1 bg-black/30 backdrop-blur-[1px]"
+            onClick={() => setMobileNavOpen(false)}
+          />
+        </div>
+      )}
+
+      {/* Main Content Shell */}
+      <div className="flex-1 lg:pr-60 flex flex-col min-w-0">
+        {/* Top Bar (Stripe global search + session info) */}
+        <header className="sticky top-0 z-20 h-14 bg-white/95 backdrop-blur border-b border-[#E3E8EE] px-4 sm:px-6 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 flex-1 max-w-lg">
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen(true)}
+              aria-label="القائمة"
+              className="lg:hidden p-2 rounded-lg text-[#475569] hover:bg-[#F1F5F9]"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 text-[#64748B] absolute right-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setPage(1);
+                  if (activeTab !== 'products' && e.target.value.trim()) {
+                    setActiveTab('products');
+                  }
+                }}
+                placeholder="بحث سريع في المنتجات بالاسم، الكود (SKU)، أو القسم..."
+                className="w-full rounded-lg border border-[#E3E8EE] bg-[#F7F9FC] focus:bg-white pr-9 pl-3 py-1.5 text-xs focus:outline-none focus:border-[#0A2540] transition-colors"
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {status?.accessEmail ? (
+              <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-medium text-[#047857] bg-[#ECFDF5] border border-[#A7F3D0] px-2.5 py-1 rounded-lg">
+                <ShieldCheck className="w-3.5 h-3.5" />
+                {status.accessEmail}
+              </span>
+            ) : (
+              <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-medium text-[#B45309] bg-[#FFFBEB] border border-[#FDE68A] px-2.5 py-1 rounded-lg">
+                <AlertTriangle className="w-3.5 h-3.5" />
+                فعّل Cloudflare Access على /admin
+              </span>
+            )}
+          </div>
+        </header>
+
+        {/* Toast Banner */}
+        {toast && (
+          <div className="fixed bottom-5 left-5 z-50">
+            <div
+              className={`px-4 py-2.5 rounded-xl shadow-lg border text-xs font-semibold flex items-center gap-2 ${
+                toast.tone === 'success'
+                  ? 'bg-[#0A2540] text-white border-[#0A2540]'
+                  : 'bg-[#DC2626] text-white border-[#B91C1C]'
+              }`}
+            >
+              {toast.tone === 'success' ? <Check className="w-4 h-4 text-[#34D399]" /> : <AlertTriangle className="w-4 h-4" />}
+              {toast.text}
+            </div>
+          </div>
+        )}
+
+        {/* Page Content */}
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1280px] w-full mx-auto space-y-6">
+          {/* DB Not Bound Notice */}
+          {!statusLoading && status && !status.dbBound && (
+            <div className="rounded-xl bg-[#FFFBEB] border border-[#FDE68A] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-1">
+                <p className="text-sm font-bold text-[#92400E] flex items-center gap-2">
+                  <Database className="w-4 h-4" />
+                  باقي خطوة واحدة: ربط قاعدة البيانات D1 في لوحة Cloudflare
+                </p>
+                <p className="text-xs text-[#92400E]/90 leading-relaxed">
+                  أنشئ قاعدة بيانات D1 باسم <code className="font-mono bg-white/70 px-1 rounded">silvsquare-db</code> ثم اربطها في
+                  إعدادات Cloudflare Pages تحت <strong>Settings &gt; Bindings &gt; Add D1</strong> باسم المتغير{' '}
+                  <code className="font-mono font-bold bg-white/70 px-1 rounded">DB</code>.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void loadStatus()}
+                className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#92400E] text-white text-xs font-semibold"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                إعادة فحص
+              </button>
+            </div>
+          )}
+
+          {/* One-Click Bootstrap Banner (DB Bound but Empty) */}
+          {status?.dbBound && !status.initialized && (
+            <div className="rounded-xl bg-white border border-[#E86011]/40 p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <h2 className="text-base font-bold text-[#0A2540]">قاعدة البيانات D1 متصلة وجاهزة للتهيئة</h2>
+                <p className="text-xs text-[#596780]">
+                  بضغطة واحدة نستورد كامل الكتالوج الحالي (1,356 منتج بالصور والأقسام وتعطيل طباعة الفلاتر) داخل D1.
+                </p>
+                {seeding && seedProgress.total > 0 && (
+                  <div className="pt-2 max-w-md">
+                    <div className="h-2 rounded-full bg-[#F1F5F9] overflow-hidden">
+                      <div
+                        className="h-full bg-[#E86011] transition-all duration-200"
+                        style={{ width: `${Math.round((seedProgress.done / seedProgress.total) * 100)}%` }}
+                      />
+                    </div>
+                    <p className="text-[11px] text-[#596780] mt-1 tabular-nums">
+                      تم استيراد {seedProgress.done} من {seedProgress.total} منتج...
+                    </p>
+                  </div>
+                )}
+              </div>
+              <button
+                type="button"
+                disabled={seeding}
+                onClick={() => void handleBootstrapSeed(false)}
+                className="shrink-0 inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#E86011] hover:bg-[#D5520A] disabled:opacity-60 text-white text-xs font-bold transition-colors"
+              >
+                {seeding ? <Loader2 className="w-4 h-4 animate-spin" /> : <Database className="w-4 h-4" />}
+                تهيئة واستيراد المنتجات الآن
+              </button>
+            </div>
+          )}
+
+          {/* ===================== TAB 1: OVERVIEW ===================== */}
+          {activeTab === 'overview' && (
+            <div className="space-y-6">
+              <StripePageHeader
+                title="نظرة عامة"
+                subtitle="إدارة فورية لأسعار المنتجات، الكوبونات، وخيارات الطباعة عبر Cloudflare D1 بدون إعادة بناء."
+                primaryAction={
+                  <button
+                    type="button"
+                    disabled={!status?.dbBound}
+                    onClick={() => {
+                      setEditingCoupon(null);
+                      setCouponDrawerOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0A2540] hover:bg-[#1A365D] disabled:opacity-50 text-white text-xs font-semibold transition-colors"
+                  >
+                    <Plus className="w-4 h-4" />
+                    كوبون جديد
+                  </button>
+                }
+              />
+
+              {/* Max 4 Stripe KPI Cards */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                <StripeMetricCard
+                  label="إجمالي المنتجات"
+                  value={status?.counts.totalProducts ?? 0}
+                  hint={`الأساسي: ${status?.counts.catalog1Count ?? 0} • الجملة: ${status?.counts.catalog2Count ?? 0}`}
+                  icon={Package}
+                  tone="default"
+                  onClick={() => {
+                    setPriceFilter('all');
+                    setPrintFilter('all');
+                    setActiveTab('products');
+                  }}
+                />
+                <StripeMetricCard
+                  label="منتجات مسعّرة"
+                  value={status?.counts.pricedCount ?? 0}
+                  hint="تظهر بالريال وتحسب تلقائياً في السلة"
+                  icon={Tag}
+                  tone="accent"
+                  onClick={() => {
+                    setPriceFilter('priced');
+                    setPrintFilter('all');
+                    setActiveTab('products');
+                  }}
+                />
+                <StripeMetricCard
+                  label="بدون طباعة"
+                  value={status?.counts.nonPrintableCount ?? 0}
+                  hint="أصناف جاهزة بدون خيار طباعة شعار"
+                  icon={Printer}
+                  tone="warning"
+                  onClick={() => {
+                    setPriceFilter('all');
+                    setPrintFilter('no_print');
+                    setActiveTab('products');
+                  }}
+                />
+                <StripeMetricCard
+                  label="كوبونات فعّالة"
+                  value={status?.counts.activeCoupons ?? 0}
+                  hint={`من أصل ${status?.counts.totalCoupons ?? 0} كوبون مسجّل`}
+                  icon={Ticket}
+                  tone="success"
+                  onClick={() => setActiveTab('coupons')}
+                />
+              </div>
+
+              {/* Active Coupons Summary Card */}
+              <div className="bg-white rounded-xl border border-[#E3E8EE] shadow-[0_1px_2px_rgba(10,37,64,0.04)] overflow-hidden">
+                <div className="px-5 py-4 border-b border-[#E3E8EE] flex items-center justify-between">
+                  <div>
+                    <h2 className="text-sm font-bold text-[#0A2540]">أحدث الكوبونات</h2>
+                    <p className="text-[11px] text-[#596780]">تتحقق فورياً على السيرفر بدون كشف الأكواد في المتصفح</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('coupons')}
+                    className="text-xs font-semibold text-[#E86011] hover:underline"
+                  >
+                    عرض الكل
+                  </button>
+                </div>
+                {coupons.length === 0 ? (
+                  <div className="p-8 text-center space-y-2">
+                    <Ticket className="w-8 h-8 text-[#CBD5E1] mx-auto" />
+                    <p className="text-xs text-[#596780]">ما أضفت كوبونات بعد في قاعدة البيانات D1.</p>
+                    <button
+                      type="button"
+                      disabled={!status?.dbBound}
+                      onClick={() => {
+                        setEditingCoupon(null);
+                        setCouponDrawerOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#0A2540] text-white text-xs font-semibold disabled:opacity-50"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      إنشاء أول كوبون
+                    </button>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-[#F1F5F9]">
+                    {coupons.slice(0, 5).map((c) => (
+                      <div
+                        key={c.code}
+                        className="px-5 py-3 flex items-center justify-between gap-3 hover:bg-[#F7F9FC] transition-colors"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span className="font-mono font-bold text-xs px-2.5 py-1 rounded-md bg-[#F1F5F9] text-[#0A2540]">
+                            {c.code}
+                          </span>
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-[#0A2540] truncate">
+                              {c.type === 'percent' ? `خصم ${c.value}%` : `خصم ${formatSAR(c.value, 'ar')}`}
+                              {c.label ? ` — ${c.label}` : ''}
+                            </p>
+                            <p className="text-[11px] text-[#596780]">
+                              {c.scope === 'all'
+                                ? 'كل المنتجات'
+                                : `${c.includedCategories.length} قسم • ${c.includedProducts.length} منتج`}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <StripeBadge tone={c.active ? 'success' : 'neutral'}>
+                            {c.active ? 'فعّال' : 'موقّف'}
+                          </StripeBadge>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingCoupon(c);
+                              setCouponDrawerOpen(true);
+                            }}
+                            className="text-xs font-semibold text-[#475569] hover:text-[#0A2540] px-2 py-1 rounded-md hover:bg-[#E2E8F0]/50"
+                          >
+                            تعديل
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* ===================== TAB 2: PRODUCTS & PRICING ===================== */}
+          {activeTab === 'products' && (
+            <div className="space-y-5">
+              <StripePageHeader
+                title="المنتجات والأسعار"
+                subtitle="عدّل السعر مباشرة داخل الجدول أو عطّل الطباعة بضغطة واحدة — كل تعديل يظهر لايف فوراً."
+                secondaryActions={
+                  <button
+                    type="button"
+                    onClick={() => void handleExportCsv()}
+                    disabled={!status?.dbBound}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#E3E8EE] bg-white hover:bg-[#F7F9FC] text-xs font-semibold text-[#475569] disabled:opacity-50"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    تصدير CSV
+                  </button>
+                }
+                primaryAction={
+                  <button
+                    type="button"
+                    disabled={!status?.dbBound}
+                    onClick={() => {
+                      setEditingProduct(null);
+                      setProductDrawerOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0A2540] hover:bg-[#1A365D] disabled:opacity-50 text-white text-xs font-semibold transition-colors"
+                  >
+                    <Plus className="w-4 h-4" />
+                    منتج جديد
+                  </button>
+                }
+              />
+
+              {/* 4 Clickable KPI Filter Cards */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                <StripeMetricCard
+                  label="كل المنتجات"
+                  value={status?.counts.totalProducts ?? 0}
+                  active={priceFilter === 'all' && printFilter === 'all'}
+                  onClick={() => {
+                    setPriceFilter('all');
+                    setPrintFilter('all');
+                    setPage(1);
+                  }}
+                />
+                <StripeMetricCard
+                  label="مسعّرة بالريال"
+                  value={status?.counts.pricedCount ?? 0}
+                  tone="accent"
+                  active={priceFilter === 'priced'}
+                  onClick={() => {
+                    setPriceFilter(priceFilter === 'priced' ? 'all' : 'priced');
+                    setPrintFilter('all');
+                    setPage(1);
+                  }}
+                />
+                <StripeMetricCard
+                  label="بدون طباعة"
+                  value={status?.counts.nonPrintableCount ?? 0}
+                  tone="warning"
+                  active={printFilter === 'no_print'}
+                  onClick={() => {
+                    setPrintFilter(printFilter === 'no_print' ? 'all' : 'no_print');
+                    setPriceFilter('all');
+                    setPage(1);
+                  }}
+                />
+                <StripeMetricCard
+                  label="مستثناة من الكوبون"
+                  value={status?.counts.couponExcludedCount ?? 0}
+                  tone="danger"
+                  active={printFilter === 'coupon_excluded'}
+                  onClick={() => {
+                    setPrintFilter(printFilter === 'coupon_excluded' ? 'all' : 'coupon_excluded');
+                    setPriceFilter('all');
+                    setPage(1);
+                  }}
+                />
+              </div>
+
+              {/* Filter Bar */}
+              <div className="bg-white rounded-xl border border-[#E3E8EE] shadow-[0_1px_2px_rgba(10,37,64,0.04)] overflow-hidden">
+                <div className="p-3.5 border-b border-[#E3E8EE] bg-[#F7F9FC]/70 flex flex-wrap items-center gap-2.5">
+                  <div className="inline-flex rounded-lg bg-[#E2E8F0]/60 p-0.5 text-xs">
+                    {(
+                      [
+                        ['all', 'الكل'],
+                        ['1', 'الأساسي'],
+                        ['2', 'الجملة'],
+                      ] as const
+                    ).map(([val, lbl]) => (
+                      <button
+                        key={val}
+                        type="button"
+                        onClick={() => {
+                          setCatalogFilter(val);
+                          setPage(1);
+                        }}
+                        className={`px-3 py-1.5 rounded-md font-semibold transition-colors ${
+                          catalogFilter === val ? 'bg-white text-[#0A2540] shadow-xs' : 'text-[#596780]'
+                        }`}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+
+                  <select
+                    value={categoryFilter}
+                    onChange={(e) => {
+                      setCategoryFilter(e.target.value);
+                      setPage(1);
+                    }}
+                    className="rounded-lg border border-[#E3E8EE] bg-white px-3 py-1.5 text-xs font-medium text-[#0A2540] focus:outline-none focus:border-[#0A2540]"
+                  >
+                    <option value="all">جميع الأقسام ({categories.length})</option>
+                    {categories.map((c) => (
+                      <option key={c.category} value={c.category}>
+                        {c.category} ({c.count})
+                      </option>
+                    ))}
+                  </select>
+
+                  <span className="mr-auto text-xs text-[#596780] tabular-nums">
+                    النتائج: <strong className="text-[#0A2540]">{productsTotal}</strong>
+                  </span>
+                </div>
+
+                {/* Bulk Selection Action Bar */}
+                {selectedIds.length > 0 && (
+                  <div className="px-4 py-2.5 bg-[#0A2540] text-white flex flex-wrap items-center gap-2.5 text-xs">
+                    <span className="font-bold tabular-nums">محدّد: {selectedIds.length} منتج</span>
+
+                    <div className="flex items-center gap-1.5 bg-white/10 rounded-lg px-2 py-1">
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={bulkPriceInput}
+                        onChange={(e) => setBulkPriceInput(e.target.value)}
+                        placeholder="سعر جماعي"
+                        dir="ltr"
+                        className="w-24 bg-white text-[#0A2540] rounded px-2 py-1 text-xs font-mono text-left focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        disabled={bulkBusy || !bulkPriceInput.trim()}
+                        onClick={() =>
+                          void handleBulkPatch({ base_price: Number(bulkPriceInput) }, 'تم تحديث السعر')
+                        }
+                        className="px-2.5 py-1 rounded bg-[#E86011] hover:bg-[#D5520A] disabled:opacity-50 font-semibold"
+                      >
+                        تطبيق
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={bulkBusy}
+                      onClick={() => void handleBulkPatch({ printable: false }, 'تم تعطيل الطباعة')}
+                      className="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 font-semibold"
+                    >
+                      تعطيل الطباعة
+                    </button>
+                    <button
+                      type="button"
+                      disabled={bulkBusy}
+                      onClick={() => void handleBulkPatch({ printable: true }, 'تم تفعيل الطباعة')}
+                      className="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 font-semibold"
+                    >
+                      تفعيل الطباعة
+                    </button>
+                    <button
+                      type="button"
+                      disabled={bulkBusy}
+                      onClick={() => void handleBulkPatch({ coupon_excluded: true }, 'تم الاستثناء من الكوبونات')}
+                      className="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 font-semibold"
+                    >
+                      استثناء من الخصم
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleCreateCouponFromSelection}
+                      className="px-3 py-1.5 rounded-lg bg-[#0E9F6E] hover:bg-[#057A55] font-bold inline-flex items-center gap-1"
+                    >
+                      <Ticket className="w-3.5 h-3.5" />
+                      إنشاء كوبون للمحدد
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedIds([])}
+                      className="mr-auto text-white/75 hover:text-white text-[11px]"
+                    >
+                      إلغاء التحديد
+                    </button>
+                  </div>
+                )}
+
+                {/* Responsive Semantic Data Table (Modern Web Guidance) */}
+                <div
+                  tabIndex={0}
+                  role="region"
+                  aria-label="جدول المنتجات والأسعار"
+                  className="overflow-x-auto max-h-[65vh]"
+                >
+                  <table className="w-full border-separate border-spacing-0 text-right">
+                    <thead className="sticky top-0 z-10 bg-[#F7F9FC] text-[11px] font-semibold text-[#596780]">
+                      <tr>
+                        <th className="py-2.5 px-3 border-b border-[#E3E8EE] w-10">
+                          <input
+                            type="checkbox"
+                            checked={allVisibleSelected}
+                            onChange={toggleSelectAllVisible}
+                            aria-label="تحديد كل الظاهر"
+                            className="rounded border-[#CBD5E1]"
+                          />
+                        </th>
+                        <th className="py-2.5 px-3 border-b border-[#E3E8EE]">المنتج</th>
+                        <th className="py-2.5 px-3 border-b border-[#E3E8EE]">القسم</th>
+                        <th className="py-2.5 px-3 border-b border-[#E3E8EE] w-36">السعر (ر.س)</th>
+                        <th className="py-2.5 px-3 border-b border-[#E3E8EE] w-28">الطباعة</th>
+                        <th className="py-2.5 px-3 border-b border-[#E3E8EE] w-28">الكوبونات</th>
+                        <th className="py-2.5 px-3 border-b border-[#E3E8EE] w-20">إجراء</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#F1F5F9] text-xs">
+                      {productsLoading ? (
+                        <tr>
+                          <td colSpan={7} className="py-12 text-center text-[#596780]">
+                            <Loader2 className="w-5 h-5 animate-spin mx-auto mb-2" />
+                            جاري تحميل المنتجات...
+                          </td>
+                        </tr>
+                      ) : products.length === 0 ? (
+                        <tr>
+                          <td colSpan={7} className="py-12 text-center text-[#596780]">
+                            لا توجد منتجات مطابقة للبحث أو الفلتر.
+                          </td>
+                        </tr>
+                      ) : (
+                        products.map((p) => {
+                          const checked = selectedIds.includes(p.id);
+                          const priceDraft =
+                            inlinePrices[p.id] !== undefined
+                              ? inlinePrices[p.id]
+                              : p.base_price !== null && p.base_price > 0
+                                ? String(p.base_price)
+                                : '';
+
+                          return (
+                            <tr
+                              key={p.id}
+                              className={`hover:bg-[#F7F9FC] transition-colors ${checked ? 'bg-[#FFF3EB]/40' : ''}`}
+                            >
+                              <td className="py-2.5 px-3 border-b border-[#F1F5F9]">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => toggleSelectOne(p.id)}
+                                  aria-label={`تحديد ${p.name}`}
+                                  className="rounded border-[#CBD5E1]"
+                                />
+                              </td>
+                              <td className="py-2.5 px-3 border-b border-[#F1F5F9]">
+                                <div className="flex items-center gap-3 min-w-[220px]">
+                                  {p.main_image ? (
+                                    <img
+                                      src={p.main_image}
+                                      alt={p.name}
+                                      loading="lazy"
+                                      className="w-10 h-10 rounded-lg object-cover border border-[#E3E8EE] bg-white shrink-0"
+                                    />
+                                  ) : (
+                                    <div className="w-10 h-10 rounded-lg bg-[#F1F5F9] shrink-0" />
+                                  )}
+                                  <div className="min-w-0">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setEditingProduct(p);
+                                        setProductDrawerOpen(true);
+                                      }}
+                                      className="font-semibold text-[#0A2540] hover:text-[#E86011] text-start line-clamp-1"
+                                    >
+                                      {p.name}
+                                    </button>
+                                    <div className="flex items-center gap-2 mt-0.5">
+                                      <span className="text-[11px] font-mono text-[#596780]">{p.id}</span>
+                                      <span className="text-[10px] px-1.5 py-0.2 rounded bg-[#F1F5F9] text-[#64748B]">
+                                        {p.catalog_group === 2 ? 'جملة' : 'أساسي'}
+                                      </span>
+                                    </div>
+                                  </div>
+                                </div>
+                              </td>
+                              <td className="py-2.5 px-3 border-b border-[#F1F5F9] whitespace-nowrap">
+                                <StripeBadge tone="neutral">{p.category || '—'}</StripeBadge>
+                              </td>
+                              <td className="py-2.5 px-3 border-b border-[#F1F5F9]">
+                                <input
+                                  type="number"
+                                  step="0.01"
+                                  min="0"
+                                  value={priceDraft}
+                                  placeholder="واتساب"
+                                  dir="ltr"
+                                  onChange={(e) =>
+                                    setInlinePrices((prev) => ({ ...prev, [p.id]: e.target.value }))
+                                  }
+                                  onBlur={() => void handleInlinePriceSave(p)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                      (e.target as HTMLInputElement).blur();
+                                    }
+                                  }}
+                                  aria-label={`سعر ${p.name}`}
+                                  className="w-24 rounded-md border border-[#E3E8EE] hover:border-[#94A3B8] focus:border-[#0A2540] bg-white px-2 py-1 text-xs font-mono text-left focus:outline-none"
+                                />
+                              </td>
+                              <td className="py-2.5 px-3 border-b border-[#F1F5F9]">
+                                <div className="flex items-center gap-2">
+                                  <StripeSwitch
+                                    checked={p.printable}
+                                    onChange={(next) => void handleToggleProductFlag(p, 'printable', next)}
+                                    label={`تفعيل الطباعة لـ ${p.name}`}
+                                  />
+                                  <span className="text-[11px] text-[#596780]">
+                                    {p.printable ? 'يقبل' : 'بدون'}
+                                  </span>
+                                </div>
+                              </td>
+                              <td className="py-2.5 px-3 border-b border-[#F1F5F9]">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void handleToggleProductFlag(p, 'coupon_excluded', !p.coupon_excluded)
+                                  }
+                                  title="اضغط للتبديل بين مشمول ومستثنى من الكوبونات"
+                                >
+                                  {p.coupon_excluded ? (
+                                    <StripeBadge tone="danger">
+                                      <Ban className="w-3 h-3" />
+                                      مستثنى
+                                    </StripeBadge>
+                                  ) : (
+                                    <StripeBadge tone="success">مشمول</StripeBadge>
+                                  )}
+                                </button>
+                              </td>
+                              <td className="py-2.5 px-3 border-b border-[#F1F5F9]">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingProduct(p);
+                                    setProductDrawerOpen(true);
+                                  }}
+                                  className="text-xs font-semibold text-[#0A2540] hover:text-[#E86011]"
+                                >
+                                  تفاصيل
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Pagination Footer */}
+                <div className="px-4 py-3 border-t border-[#E3E8EE] bg-[#F7F9FC]/60 flex items-center justify-between text-xs text-[#596780]">
+                  <span className="tabular-nums">
+                    صفحة {page} من {totalPages}
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={page <= 1}
+                      onClick={() => setPage((p) => Math.max(1, p - 1))}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#E3E8EE] bg-white disabled:opacity-40 text-[#0A2540] font-semibold"
+                    >
+                      <ChevronRight className="w-3.5 h-3.5" />
+                      السابق
+                    </button>
+                    <button
+                      type="button"
+                      disabled={page >= totalPages}
+                      onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#E3E8EE] bg-white disabled:opacity-40 text-[#0A2540] font-semibold"
+                    >
+                      التالي
+                      <ChevronLeft className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ===================== TAB 3: COUPONS ===================== */}
+          {activeTab === 'coupons' && (
+            <div className="space-y-5">
+              <StripePageHeader
+                title="الكوبونات والعروض"
+                subtitle="أكواد خصم سرّية تُفحص على السيرفر — اختر المنتجات والأقسام بالصور والضغط بدون أي فواصل."
+                primaryAction={
+                  <button
+                    type="button"
+                    disabled={!status?.dbBound}
+                    onClick={() => {
+                      setEditingCoupon(null);
+                      setCouponDrawerOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0A2540] hover:bg-[#1A365D] disabled:opacity-50 text-white text-xs font-semibold transition-colors"
+                  >
+                    <Plus className="w-4 h-4" />
+                    كوبون جديد
+                  </button>
+                }
+              />
+
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                <StripeMetricCard label="إجمالي الكوبونات" value={coupons.length} icon={Ticket} />
+                <StripeMetricCard
+                  label="فعّالة الآن"
+                  value={coupons.filter((c) => c.active).length}
+                  tone="success"
+                />
+                <StripeMetricCard
+                  label="موقّفة"
+                  value={coupons.filter((c) => !c.active).length}
+                  tone="warning"
+                />
+                <StripeMetricCard
+                  label="مخصّصة لمنتجات/أقسام"
+                  value={coupons.filter((c) => c.scope === 'selected').length}
+                  tone="accent"
+                />
+              </div>
+
+              <div className="bg-white rounded-xl border border-[#E3E8EE] shadow-[0_1px_2px_rgba(10,37,64,0.04)] overflow-hidden">
+                <div tabIndex={0} role="region" aria-label="جدول الكوبونات" className="overflow-x-auto">
+                  <table className="w-full border-separate border-spacing-0 text-right">
+                    <thead className="bg-[#F7F9FC] text-[11px] font-semibold text-[#596780]">
+                      <tr>
+                        <th className="py-2.5 px-4 border-b border-[#E3E8EE]">الكود</th>
+                        <th className="py-2.5 px-4 border-b border-[#E3E8EE]">الخصم</th>
+                        <th className="py-2.5 px-4 border-b border-[#E3E8EE]">النطاق</th>
+                        <th className="py-2.5 px-4 border-b border-[#E3E8EE]">الشروط والانتهاء</th>
+                        <th className="py-2.5 px-4 border-b border-[#E3E8EE]">الحالة</th>
+                        <th className="py-2.5 px-4 border-b border-[#E3E8EE]">رابط مباشر</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#F1F5F9] text-xs">
+                      {couponsLoading ? (
+                        <tr>
+                          <td colSpan={6} className="py-10 text-center text-[#596780]">
+                            <Loader2 className="w-5 h-5 animate-spin mx-auto mb-2" />
+                            جاري تحميل الكوبونات...
+                          </td>
+                        </tr>
+                      ) : coupons.length === 0 ? (
+                        <tr>
+                          <td colSpan={6} className="py-12 text-center text-[#596780]">
+                            لا توجد كوبونات بعد — اضغط «كوبون جديد» للإنشاء.
+                          </td>
+                        </tr>
+                      ) : (
+                        coupons.map((c) => {
+                          const shareUrl = `https://catalog.silvsquare.com/catalog/?coupon=${encodeURIComponent(c.code)}`;
+                          return (
+                            <tr key={c.code} className="hover:bg-[#F7F9FC] transition-colors">
+                              <td className="py-3 px-4 border-b border-[#F1F5F9]">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingCoupon(c);
+                                    setCouponDrawerOpen(true);
+                                  }}
+                                  className="font-mono font-bold text-[#0A2540] hover:text-[#E86011]"
+                                >
+                                  {c.code}
+                                </button>
+                                {c.label && <p className="text-[11px] text-[#596780] mt-0.5">{c.label}</p>}
+                              </td>
+                              <td className="py-3 px-4 border-b border-[#F1F5F9] whitespace-nowrap">
+                                <StripeBadge tone="accent">
+                                  {c.type === 'percent' ? `${c.value}%` : formatSAR(c.value, 'ar')}
+                                </StripeBadge>
+                              </td>
+                              <td className="py-3 px-4 border-b border-[#F1F5F9]">
+                                {c.scope === 'all' ? (
+                                  <StripeBadge tone="neutral">كل المنتجات</StripeBadge>
+                                ) : (
+                                  <div className="flex flex-wrap gap-1">
+                                    {c.includedCategories.length > 0 && (
+                                      <StripeBadge tone="success">{c.includedCategories.length} قسم</StripeBadge>
+                                    )}
+                                    {c.includedProducts.length > 0 && (
+                                      <StripeBadge tone="success">{c.includedProducts.length} منتج</StripeBadge>
+                                    )}
+                                  </div>
+                                )}
+                                {c.excludedProducts.length > 0 && (
+                                  <p className="text-[11px] text-[#DC2626] mt-1">
+                                    مستثنى: {c.excludedProducts.length} منتج
+                                  </p>
+                                )}
+                              </td>
+                              <td className="py-3 px-4 border-b border-[#F1F5F9] text-[11px] text-[#596780] space-y-0.5">
+                                {c.minOrder && <p>حد أدنى: {formatSAR(c.minOrder, 'ar')}</p>}
+                                {c.maxDiscount && <p>سقف: {formatSAR(c.maxDiscount, 'ar')}</p>}
+                                {c.expiresAt ? <p className="font-mono">ينتهي: {c.expiresAt}</p> : <p>مفتوح</p>}
+                              </td>
+                              <td className="py-3 px-4 border-b border-[#F1F5F9]">
+                                <StripeSwitch
+                                  checked={c.active}
+                                  onChange={(next) => void handleToggleCouponActive(c, next)}
+                                  label={`تفعيل الكوبون ${c.code}`}
+                                />
+                              </td>
+                              <td className="py-3 px-4 border-b border-[#F1F5F9]">
+                                <div className="flex items-center gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleCopyLink(shareUrl, c.code)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-[#E3E8EE] bg-white hover:bg-[#F1F5F9] text-[11px] font-semibold text-[#0A2540]"
+                                  >
+                                    {copiedCode === c.code ? <Check className="w-3 h-3 text-[#0E9F6E]" /> : <Copy className="w-3 h-3" />}
+                                    نسخ
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingCoupon(c);
+                                      setCouponDrawerOpen(true);
+                                    }}
+                                    className="text-xs font-semibold text-[#475569] hover:text-[#0A2540]"
+                                  >
+                                    تعديل
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ===================== TAB 4: SETTINGS & REPS ===================== */}
+          {activeTab === 'settings' && (
+            <div className="space-y-6">
+              <StripePageHeader
+                title="الإعدادات والمندوبون"
+                subtitle="إعدادات الكتالوج وروابط فريق المبيعات والمزامنة مع قاعدة البيانات D1."
+              />
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                {/* Catalog Settings Form */}
+                <form
+                  onSubmit={handleSaveSettings}
+                  className="bg-white rounded-xl border border-[#E3E8EE] p-5 space-y-4"
+                >
+                  <h2 className="text-sm font-bold text-[#0A2540] pb-2 border-b border-[#F1F5F9]">
+                    إعدادات الكتالوج والتواصل
+                  </h2>
+
+                  <div className="flex items-center justify-between gap-3 p-3 rounded-lg bg-[#F7F9FC] border border-[#E3E8EE]">
+                    <div>
+                      <p className="text-xs font-semibold text-[#0A2540]">إظهار الكتالوج الثاني في الهيدر</p>
+                      <p className="text-[11px] text-[#596780]">يبقى شغّال بالرابط المباشر حتى لو مخفي من القائمة.</p>
+                    </div>
+                    <StripeSwitch
+                      checked={settingsMap['catalog.show_catalog2_nav'] === 'true'}
+                      onChange={(v) =>
+                        setSettingsMap((prev) => ({ ...prev, 'catalog.show_catalog2_nav': v ? 'true' : 'false' }))
+                      }
+                      label="إظهار الكتالوج الثاني"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-[#0A2540] mb-1">اسم الكتالوج الثاني (عربي)</label>
+                      <input
+                        type="text"
+                        value={settingsMap['catalog.catalog2_label_ar'] || ''}
+                        onChange={(e) =>
+                          setSettingsMap((prev) => ({ ...prev, 'catalog.catalog2_label_ar': e.target.value }))
+                        }
+                        className="w-full rounded-lg border border-[#E3E8EE] px-3 py-2 text-xs focus:outline-none focus:border-[#0A2540]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-[#0A2540] mb-1">الاسم (إنجليزي)</label>
+                      <input
+                        type="text"
+                        value={settingsMap['catalog.catalog2_label_en'] || ''}
+                        onChange={(e) =>
+                          setSettingsMap((prev) => ({ ...prev, 'catalog.catalog2_label_en': e.target.value }))
+                        }
+                        dir="ltr"
+                        className="w-full rounded-lg border border-[#E3E8EE] px-3 py-2 text-xs text-left focus:outline-none focus:border-[#0A2540]"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-[#0A2540] mb-1">واتساب الإدارة الافتراضي</label>
+                      <input
+                        type="text"
+                        value={settingsMap['links.whatsapp'] || ''}
+                        onChange={(e) =>
+                          setSettingsMap((prev) => ({ ...prev, 'links.whatsapp': e.target.value }))
+                        }
+                        dir="ltr"
+                        className="w-full rounded-lg border border-[#E3E8EE] px-3 py-2 text-xs font-mono text-left focus:outline-none focus:border-[#0A2540]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-[#0A2540] mb-1">رقم الهاتف</label>
+                      <input
+                        type="text"
+                        value={settingsMap['links.phone'] || ''}
+                        onChange={(e) =>
+                          setSettingsMap((prev) => ({ ...prev, 'links.phone': e.target.value }))
+                        }
+                        dir="ltr"
+                        className="w-full rounded-lg border border-[#E3E8EE] px-3 py-2 text-xs font-mono text-left focus:outline-none focus:border-[#0A2540]"
+                      />
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={settingsSaving || !status?.dbBound}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0A2540] hover:bg-[#1A365D] disabled:opacity-50 text-white text-xs font-semibold"
+                  >
+                    {settingsSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    حفظ الإعدادات
+                  </button>
+                </form>
+
+                {/* Sales Reps Links Directory */}
+                <div className="bg-white rounded-xl border border-[#E3E8EE] p-5 space-y-4">
+                  <h2 className="text-sm font-bold text-[#0A2540] pb-2 border-b border-[#F1F5F9]">
+                    روابط فريق المبيعات
+                  </h2>
+                  <div className="divide-y divide-[#F1F5F9]">
+                    {Object.entries(SITE_CONFIG.reps || {}).map(([repKey, repPhone]) => {
+                      const catUrl = `https://catalog.silvsquare.com/catalog/?rep=${repKey}`;
+                      const qrUrl = `https://catalog.silvsquare.com/qr/?rep=${repKey}`;
+                      return (
+                        <div key={repKey} className="py-2.5 flex items-center justify-between gap-2 text-xs">
+                          <div>
+                            <p className="font-bold text-[#0A2540] font-mono">{repKey}</p>
+                            <p className="text-[11px] font-mono text-[#596780]">{repPhone}</p>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => void handleCopyLink(catUrl, `cat-${repKey}`)}
+                              className="px-2.5 py-1 rounded-md border border-[#E3E8EE] hover:bg-[#F7F9FC] text-[11px] font-semibold"
+                            >
+                              رابط الكتالوج
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleCopyLink(qrUrl, `qr-${repKey}`)}
+                              className="px-2.5 py-1 rounded-md border border-[#E3E8EE] hover:bg-[#F7F9FC] text-[11px] font-semibold"
+                            >
+                              باركود QR
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {/* D1 Re-sync Utility */}
+              <div className="bg-white rounded-xl border border-[#E3E8EE] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <h2 className="text-sm font-bold text-[#0A2540]">مزامنة الكتالوج إلى D1</h2>
+                  <p className="text-xs text-[#596780] mt-1">
+                    إضافة أي منتجات جديدة من ملفات الكتالوج إلى D1 مع الحفاظ على الأسعار وحالات الطباعة اللي عدّلتها في اللوحة.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={seeding || !status?.dbBound}
+                  onClick={() => void handleBootstrapSeed(false)}
+                  className="shrink-0 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-[#E3E8EE] bg-white hover:bg-[#F7F9FC] disabled:opacity-50 text-xs font-semibold text-[#0A2540]"
+                >
+                  {seeding ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+                  استيراد الأصناف الجديدة فقط
+                </button>
+              </div>
+            </div>
+          )}
+        </main>
+      </div>
+
+      {/* Stripe Side Detail Drawers */}
+      <ProductDrawer
+        product={editingProduct}
+        open={productDrawerOpen}
+        categories={categoryNames}
+        onClose={() => setProductDrawerOpen(false)}
+        onSaved={() => {
+          showToast('success', 'تم حفظ المنتج في D1 فوراً.');
+          void loadProducts();
+          void loadStatus();
+        }}
+      />
+
+      <CouponDrawer
+        coupon={editingCoupon}
+        open={couponDrawerOpen}
+        categories={categories}
+        onClose={() => setCouponDrawerOpen(false)}
+        onSaved={() => {
+          showToast('success', 'تم حفظ الكوبون في D1 فوراً.');
+          setSelectedIds([]);
+          void loadCoupons();
+          void loadStatus();
+        }}
+      />
+    </div>
+  );
+}

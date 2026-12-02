@@ -20,6 +20,7 @@ import { SITE_CONFIG, getCatalog2Label } from "@/config/site";
 import { useRepNumber } from "@/hooks/useRepNumber";
 import { SITE_URL } from "@/utils/seo";
 import { addToQuoteCart, openQuoteDrawer, useQuoteCart, type PrintType } from "@/stores/quoteCart";
+import { useLiveOverrides } from "@/stores/liveOverrides";
 import {
   calculateCouponDiscount,
   describeCoupon,
@@ -79,6 +80,7 @@ export function ProductDetailsPage({
     const lightboxRef = useRef<HTMLDialogElement>(null);
     const phoneNumber = useRepNumber();
     const { appliedCoupon, hydrateQuoteCart } = useQuoteCart();
+    const liveOverrides = useLiveOverrides();
 
     useEffect(() => {
       hydrateQuoteCart();
@@ -216,7 +218,9 @@ export function ProductDetailsPage({
     const currentIdx = activeImageIndex !== null ? activeImageIndex : 0;
     const displayImage = galleryImages[currentIdx] || galleryImages[0];
 
-    const isPrintable = product.printable !== false;
+    const liveOv = liveOverrides.source === "d1" ? liveOverrides.products[product.id] : undefined;
+    const isPrintable = liveOv?.pr !== undefined ? liveOv.pr !== false : product.printable !== false;
+    const effectiveCouponExcluded = liveOv?.ex !== undefined ? Boolean(liveOv.ex) : Boolean(product.coupon_excluded);
     const effectivePrintType: PrintType = isPrintable ? printType : "plain";
 
     const printLabel = !isPrintable
@@ -225,7 +229,10 @@ export function ProductDetailsPage({
         ? (lang === "en" ? "Custom Logo Printing" : "طباعة شعار خاص")
         : (lang === "en" ? "Plain (No Print)" : "سادة بدون طباعة");
 
-    const unitPrice = parsePrice(product.base_price);
+    const unitPrice =
+      liveOv && liveOv.p !== undefined
+        ? (typeof liveOv.p === "number" && liveOv.p > 0 ? liveOv.p : null)
+        : parsePrice(product.base_price);
     const lineSubtotal = unitPrice !== null ? Math.round(unitPrice * quantity * 100) / 100 : 0;
     const itemEligibleForCoupon = isItemEligibleForCoupon(
       {
@@ -233,7 +240,7 @@ export function ProductDetailsPage({
         category: product.category,
         categoryEn: product.category_en,
         categoryDisplay: baseCategory,
-        couponExcluded: product.coupon_excluded,
+        couponExcluded: effectiveCouponExcluded,
         couponCodes: product.coupon_codes,
       },
       appliedCoupon
@@ -280,7 +287,7 @@ export function ProductDetailsPage({
               printType: effectivePrintType,
               printable: isPrintable ? undefined : false,
               unitPrice: unitPrice ?? undefined,
-              couponExcluded: product.coupon_excluded ? true : undefined,
+              couponExcluded: effectiveCouponExcluded ? true : undefined,
               couponCodes: product.coupon_codes,
               optionsSummary: optionsSummary || [dims, packing].filter(Boolean).join(" • ") || undefined,
               lang,

@@ -23,6 +23,7 @@ dist-ssr
 *.sln
 *.sw?
 .astro/
+.wrangler/
 exports/
 src/data/settings.json
 src/data/catalog.json

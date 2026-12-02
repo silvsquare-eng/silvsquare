@@ -1,0 +1,120 @@
+export interface D1PreparedStatement {
+  bind(...values: unknown[]): D1PreparedStatement;
+  first<T = Record<string, unknown>>(colName?: string): Promise<T | null>;
+  all<T = Record<string, unknown>>(): Promise<{ results: T[]; success: boolean; meta?: Record<string, unknown> }>;
+  run(): Promise<{ success: boolean; meta?: Record<string, unknown> }>;
+}
+
+export interface D1Database {
+  prepare(query: string): D1PreparedStatement;
+  batch<T = unknown>(statements: D1PreparedStatement[]): Promise<T[]>;
+  exec(query: string): Promise<unknown>;
+}
+
+export interface AdminEnv {
+  DB?: D1Database;
+  COUPONS_CSV_URL?: string;
+  ADMIN_API_SECRET?: string;
+}
+
+export interface PagesContext<E = AdminEnv> {
+  request: Request;
+  env: E;
+  params?: Record<string, string | string[]>;
+  next: () => Promise<Response>;
+}
+
+export function jsonResponse(body: Record<string, unknown>, status = 200, extraHeaders?: Record<string, string>): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'private, no-store, max-age=0',
+      'X-Robots-Tag': 'noindex, nofollow, noarchive',
+      ...(extraHeaders || {}),
+    },
+  });
+}
+
+export function safeJsonParse<T>(raw: unknown, fallback: T): T {
+  if (typeof raw !== 'string' || !raw.trim()) return fallback;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+export async function ensureD1Schema(db: D1Database): Promise<void> {
+  const statements = [
+    `CREATE TABLE IF NOT EXISTS products (
+      id TEXT PRIMARY KEY,
+      catalog_group INTEGER NOT NULL DEFAULT 1,
+      name TEXT NOT NULL,
+      name_en TEXT NOT NULL DEFAULT '',
+      category TEXT NOT NULL DEFAULT '',
+      category_en TEXT NOT NULL DEFAULT '',
+      description TEXT NOT NULL DEFAULT '',
+      description_en TEXT NOT NULL DEFAULT '',
+      base_price REAL,
+      printable INTEGER NOT NULL DEFAULT 1,
+      coupon_excluded INTEGER NOT NULL DEFAULT 0,
+      main_image TEXT NOT NULL DEFAULT '',
+      additional_images TEXT NOT NULL DEFAULT '[]',
+      options_json TEXT NOT NULL DEFAULT '{}',
+      options_en_json TEXT NOT NULL DEFAULT '{}',
+      option_images_json TEXT NOT NULL DEFAULT '{}',
+      linked_options_json TEXT NOT NULL DEFAULT '{}',
+      model_3d TEXT NOT NULL DEFAULT '',
+      active INTEGER NOT NULL DEFAULT 1,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_products_catalog_active ON products (catalog_group, active)`,
+    `CREATE INDEX IF NOT EXISTS idx_products_category ON products (category)`,
+    `CREATE INDEX IF NOT EXISTS idx_products_printable ON products (printable)`,
+    `CREATE TABLE IF NOT EXISTS coupons (
+      code TEXT PRIMARY KEY,
+      type TEXT NOT NULL CHECK (type IN ('percent', 'fixed')),
+      value REAL NOT NULL,
+      scope TEXT NOT NULL DEFAULT 'all' CHECK (scope IN ('all', 'selected')),
+      min_order REAL,
+      max_discount REAL,
+      included_products TEXT NOT NULL DEFAULT '[]',
+      included_categories TEXT NOT NULL DEFAULT '[]',
+      excluded_products TEXT NOT NULL DEFAULT '[]',
+      expires_at TEXT,
+      active INTEGER NOT NULL DEFAULT 1,
+      label TEXT NOT NULL DEFAULT '',
+      note TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_coupons_active ON coupons (active)`,
+    `CREATE TABLE IF NOT EXISTS settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`,
+  ];
+
+  await db.batch(statements.map((sql) => db.prepare(sql)));
+}
+
+/**
+ * Constant-time string comparison using Web Crypto subtle digest (workers-best-practices).
+ */
+export async function timingSafeEqual(a: string, b: string): Promise<boolean> {
+  const enc = new TextEncoder();
+  const [hashA, hashB] = await Promise.all([
+    crypto.subtle.digest('SHA-256', enc.encode(a)),
+    crypto.subtle.digest('SHA-256', enc.encode(b)),
+  ]);
+  const bytesA = new Uint8Array(hashA);
+  const bytesB = new Uint8Array(hashB);
+  let diff = 0;
+  for (let i = 0; i < bytesA.length; i++) {
+    diff |= bytesA[i] ^ bytesB[i];
+  }
+  return diff === 0;
+}
