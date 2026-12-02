@@ -11,6 +11,9 @@ export interface RawCatalogProduct {
   description: string;
   description_en?: string;
   base_price?: string;
+  printable?: boolean;
+  coupon_excluded?: boolean;
+  coupon_codes?: string[];
   main_image: string;
   additional_images?: string[];
   model_3d?: string;
@@ -64,6 +67,9 @@ export function toCatalogSummary(p: RawCatalogProduct, lang: 'ar' | 'en' = 'ar')
     dims: extractDimensions(p) || undefined,
     packing: extractPacking(p) || undefined,
     ...(price !== null ? { price } : {}),
+    ...(p.printable === false ? { printable: false } : {}),
+    ...(p.coupon_excluded ? { coupon_excluded: true } : {}),
+    ...(Array.isArray(p.coupon_codes) && p.coupon_codes.length > 0 ? { coupon_codes: p.coupon_codes } : {}),
     ...(model3d ? { model_3d: model3d } : {}),
   };
 }

@@ -111,7 +111,47 @@ function sanitizeBasePrice(raw, productId) {
   return String(Math.round(num * 100) / 100);
 }
 
-function mapRecordsToProducts(records, recordsEn, existingById, standardFields) {
+const DEFAULT_NO_PRINT_SKUS = new Set([
+  'SS-V60-01-001',
+  'SS-V60-02-001',
+  'SS2-006',
+  'SS2-030',
+  'SS2-031',
+  'SS2-1113',
+  'SS2-1114',
+]);
+
+function isTruthySheetFlag(raw) {
+  if (raw === null || raw === undefined) return false;
+  const v = String(raw).trim().toLowerCase();
+  return ['true', '1', 'yes', 'on', 'نعم', 'صح', 'مفعل', 'مفعّل', 'بدون طباعة', 'مستثنى'].includes(v);
+}
+
+function isFalsySheetFlag(raw) {
+  if (raw === null || raw === undefined) return false;
+  const v = String(raw).trim().toLowerCase();
+  return ['false', '0', 'no', 'off', 'لا', 'بدون طباعة', 'بدون_طباعة', 'سادة', 'موقف', 'معطل'].includes(v);
+}
+
+function parseCodeList(raw) {
+  if (!raw) return [];
+  return String(raw)
+    .split(/[,،|\n]+/)
+    .map(s => s.trim().toUpperCase())
+    .filter(Boolean);
+}
+
+function mapRecordsToProducts(records, recordsEn, existingById, standardFields, catalogPrintConfig = {}) {
+  const noPrintSkus = catalogPrintConfig.noPrintSkus || new Set();
+  const noPrintCategories = catalogPrintConfig.noPrintCategories || new Set();
+  const sheetHasPrintColumn = records.some(r =>
+    Object.prototype.hasOwnProperty.call(r, 'بدون_طباعة') ||
+    Object.prototype.hasOwnProperty.call(r, 'بدون طباعة') ||
+    Object.prototype.hasOwnProperty.call(r, 'no_print') ||
+    Object.prototype.hasOwnProperty.call(r, 'الطباعة') ||
+    Object.prototype.hasOwnProperty.call(r, 'printable')
+  );
+
   return records.map(row => {
     const existing = existingById.get(row.id) || {};
     const enRow = recordsEn.find(p => p.id_en === row.id || p.id === row.id) || {};
@@ -210,6 +250,40 @@ function mapRecordsToProducts(records, recordsEn, existingById, standardFields) 
       console.warn(`⚠️ رابط صورة غير صالح للمنتج ${row.id}: تم تجاهله`);
     }
 
+    const idUpper = String(row.id || '').trim().toUpperCase();
+    const catLower = String(row.category || '').trim().toLowerCase();
+
+    const rawNoPrint = row['بدون_طباعة'] ?? row['بدون طباعة'] ?? row['no_print'];
+    const rawPrintable = row['الطباعة'] ?? row['printable'];
+
+    let printable = true;
+    if (isTruthySheetFlag(rawNoPrint)) {
+      printable = false;
+    } else if (rawPrintable !== undefined && String(rawPrintable).trim() !== '') {
+      if (isFalsySheetFlag(rawPrintable)) printable = false;
+    } else if (noPrintSkus.has(idUpper) || (catLower && noPrintCategories.has(catLower))) {
+      printable = false;
+    } else if (!sheetHasPrintColumn && DEFAULT_NO_PRINT_SKUS.has(idUpper)) {
+      printable = false;
+    }
+
+    const rawCouponExcluded =
+      row['مستثنى_من_الخصم'] ??
+      row['مستثنى من الخصم'] ??
+      row['مستثنى_من_الكوبون'] ??
+      row['مستثنى من الكوبون'] ??
+      row['coupon_excluded'] ??
+      row['exclude_coupon'];
+    const couponExcluded = isTruthySheetFlag(rawCouponExcluded);
+
+    const rawCouponCodes =
+      row['كوبون_المنتج'] ??
+      row['كوبون المنتج'] ??
+      row['الكوبونات'] ??
+      row['coupon_codes'] ??
+      row['product_coupons'];
+    const couponCodes = parseCodeList(rawCouponCodes);
+
     return {
       id: row.id,
       name: row.name,
@@ -219,6 +293,9 @@ function mapRecordsToProducts(records, recordsEn, existingById, standardFields) 
       description: normalizeShadda(row.description),
       description_en: normalizeShadda(enRow.description_en || enRow.description || row.description_en || row.description),
       base_price: sanitizeBasePrice(row.base_price, row.id),
+      ...(printable === false ? { printable: false } : {}),
+      ...(couponExcluded ? { coupon_excluded: true } : {}),
+      ...(couponCodes.length > 0 ? { coupon_codes: couponCodes } : {}),
       main_image: validMainImage,
       model_3d: row.model_3d || undefined,
       additional_images: allAdditionalImages,
@@ -247,16 +324,30 @@ async function syncCatalog(csvData, csvDataEn, csvData2, csvData2En) {
     if (item?.id) existingById.set(item.id, item);
   }
 
-  // قراءة الإعدادات لمعرفة الأعمدة المستبعدة (ignored_columns)
+  // قراءة الإعدادات لمعرفة الأعمدة المستبعدة (ignored_columns) وقوائم عدم الطباعة
   const settingsPath = path.join(__dirname, '../src/data/settings.json');
   let ignoredColumns = [];
+  const noPrintSkus = new Set();
+  const noPrintCategories = new Set();
   try {
     const settingsContent = await fs.readFile(settingsPath, 'utf8');
     const settings = JSON.parse(settingsContent);
     if (settings.catalog && settings.catalog.ignored_columns) {
-      ignoredColumns = settings.catalog.ignored_columns.split(',').map(s => s.trim()).filter(Boolean);
+      ignoredColumns = settings.catalog.ignored_columns.split(/[,،]/).map(s => s.trim()).filter(Boolean);
+    }
+    if (settings.catalog && settings.catalog.no_print_skus) {
+      for (const s of String(settings.catalog.no_print_skus).split(/[,،\n]+/)) {
+        if (s.trim()) noPrintSkus.add(s.trim().toUpperCase());
+      }
+    }
+    if (settings.catalog && settings.catalog.no_print_categories) {
+      for (const c of String(settings.catalog.no_print_categories).split(/[,،\n]+/)) {
+        if (c.trim()) noPrintCategories.add(c.trim().toLowerCase());
+      }
     }
   } catch (e) {}
+
+  const catalogPrintConfig = { noPrintSkus, noPrintCategories };
 
   const standardFields = [
     'id', 'factory_sku', 'supplier_sku', 'كود_المصنع',
@@ -264,6 +355,9 @@ async function syncCatalog(csvData, csvDataEn, csvData2, csvData2En) {
     'description', 'description_en', 'base_price', 'main_image',
     'model_3d', 'additional_images', 'option_images', 'صور_الخيارات',
     'skus', 'ربط', 'link', 'الكتالوج', 'catalog',
+    'بدون_طباعة', 'بدون طباعة', 'no_print', 'الطباعة', 'printable',
+    'مستثنى_من_الخصم', 'مستثنى من الخصم', 'مستثنى_من_الكوبون', 'مستثنى من الكوبون', 'coupon_excluded', 'exclude_coupon',
+    'كوبون_المنتج', 'كوبون المنتج', 'الكوبونات', 'coupon_codes', 'product_coupons',
     ...ignoredColumns
   ];
 
@@ -286,18 +380,18 @@ async function syncCatalog(csvData, csvDataEn, csvData2, csvData2En) {
       }
     }
 
-    const catalog1 = mapRecordsToProducts(mainRecords, recordsEn, existingById, standardFields);
+    const catalog1 = mapRecordsToProducts(mainRecords, recordsEn, existingById, standardFields, catalogPrintConfig);
     await fs.writeFile(catalog1Path, JSON.stringify(catalog1, null, 2));
     console.log('✅ تم تحديث catalog.json بنجاح!');
 
-    routedTo2Items = mapRecordsToProducts(routedTo2Records, recordsEn, existingById, standardFields);
+    routedTo2Items = mapRecordsToProducts(routedTo2Records, recordsEn, existingById, standardFields, catalogPrintConfig);
   }
 
   // مزامنة الكتالوج الثاني (إما من تبويب Google Sheets الثاني أو من عمود الكتالوج)
   if (csvData2) {
     const records2 = parse(csvData2, { columns: true, skip_empty_lines: true });
     const records2En = csvData2En ? parse(csvData2En, { columns: true, skip_empty_lines: true }) : [];
-    const tab2Items = mapRecordsToProducts(records2, records2En, existingById, standardFields);
+    const tab2Items = mapRecordsToProducts(records2, records2En, existingById, standardFields, catalogPrintConfig);
 
     const combinedMap = new Map();
     for (const item of [...tab2Items, ...routedTo2Items]) {
@@ -328,6 +422,10 @@ const ARABIC_SETTINGS_KEY_ALIASES = {
   'اسم_الكتالوج_الثاني_انجليزي': 'catalog.catalog2_label_en',
   'الأعمدة_المخفية': 'catalog.ignored_columns',
   'الاعمدة_المخفية': 'catalog.ignored_columns',
+  'منتجات_بدون_طباعة': 'catalog.no_print_skus',
+  'منتجات بدون طباعة': 'catalog.no_print_skus',
+  'أقسام_بدون_طباعة': 'catalog.no_print_categories',
+  'اقسام_بدون_طباعة': 'catalog.no_print_categories',
 };
 
 async function syncSettings(csvData) {

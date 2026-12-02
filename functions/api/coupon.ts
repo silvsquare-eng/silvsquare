@@ -10,11 +10,13 @@ interface PagesContext {
 }
 
 type CouponType = 'percent' | 'fixed';
+type CouponScope = 'all' | 'selected';
 
 interface ValidatedCoupon {
   code: string;
   type: CouponType;
   value: number;
+  scope?: CouponScope;
   minOrder?: number;
   maxDiscount?: number;
   includedProducts?: string[];
@@ -74,6 +76,23 @@ function parseList(raw?: string): string[] {
     .split(/[,،|\n]+/)
     .map((s) => s.trim())
     .filter(Boolean);
+}
+
+function parseScope(raw?: string): CouponScope | undefined {
+  if (!raw || !raw.trim()) return undefined;
+  const v = raw.trim().toLowerCase();
+  if (
+    [
+      'selected', 'specific', 'products_sheet', 'tagged',
+      'المنتجات المحددة', 'منتجات محددة', 'حسب شيت المنتجات', 'محدد', 'مخصص',
+    ].includes(v)
+  ) {
+    return 'selected';
+  }
+  if (['all', 'كل المنتجات', 'الكل', 'عام', 'جميع المنتجات'].includes(v)) {
+    return 'all';
+  }
+  return undefined;
 }
 
 function parseBool(raw?: string, defaultVal = true): boolean {
@@ -291,6 +310,8 @@ async function handleCouponValidation(codeRaw: string, env: Env): Promise<Respon
 
   const rows = parseCSV(csvText);
 
+  // Collect ALL rows matching this coupon code (supports repeating the same code on multiple rows instead of comma lists)
+  const matchedRows: Record<string, string>[] = [];
   for (const row of rows) {
     const rowCode = pick(row, [
       'الكود', 'كود', 'كود الخصم', 'كود_الخصم', 'الكوبون',
@@ -299,108 +320,134 @@ async function handleCouponValidation(codeRaw: string, env: Env): Promise<Respon
       .trim()
       .toUpperCase();
     if (!rowCode || rowCode.startsWith('#') || rowCode.startsWith('---')) continue;
-    if (rowCode !== cleanCode) continue;
-
-    const active = parseBool(
-      pick(row, ['الحالة', 'مفعل', 'مفعّل', 'فعال', 'فعّال', 'active', 'enabled', 'status']),
-      true
-    );
-    if (!active) {
-      return jsonResponse({
-        valid: false,
-        reason: 'INACTIVE',
-        message_ar: 'هذا الكوبون موقّف حالياً.',
-        message_en: 'This coupon is currently inactive.',
-      });
+    if (rowCode === cleanCode) {
+      matchedRows.push(row);
     }
+  }
 
-    const expiresAt = pick(row, [
-      'تاريخ الانتهاء', 'تاريخ_الانتهاء', 'الانتهاء', 'ينتهي',
-      'expires_at', 'expiry', 'expires',
-    ]);
-    if (isExpiredInRiyadh(expiresAt)) {
-      return jsonResponse({
-        valid: false,
-        reason: 'EXPIRED',
-        message_ar: 'انتهت صلاحية هذا الكوبون.',
-        message_en: 'This coupon has expired.',
-      });
-    }
+  if (matchedRows.length === 0) {
+    return jsonResponse({
+      valid: false,
+      reason: 'INVALID_CODE',
+      message_ar: 'كود الخصم غير موجود أو غير صحيح.',
+      message_en: 'Coupon code not found.',
+    });
+  }
 
-    const type = parseCouponType(
-      pick(row, ['نوع الخصم', 'نوع_الخصم', 'النوع', 'type', 'discount_type'])
-    );
-    const value = parseNumber(
-      pick(row, ['قيمة الخصم', 'قيمة_الخصم', 'القيمة', 'الخصم', 'value', 'discount', 'amount'])
-    );
-    if (value === null || value <= 0 || (type === 'percent' && value > 100)) {
-      return jsonResponse({
-        valid: false,
-        reason: 'INVALID_CODE',
-        message_ar: 'إعدادات هذا الكوبون غير مكتملة في الشيت.',
-        message_en: 'This coupon is misconfigured.',
-      });
-    }
+  // Primary row holds main config (first row with a value, or first matched row)
+  const primary = matchedRows[0];
 
-    const minOrder =
-      parseNumber(pick(row, ['الحد الأدنى', 'الحد_الأدنى', 'الحد الادنى', 'min_order', 'min', 'minimum'])) ??
-      undefined;
-    const maxDiscount =
-      parseNumber(pick(row, ['سقف الخصم', 'سقف_الخصم', 'الحد الأقصى', 'الحد_الأقصى', 'الحد الاقصى', 'max_discount', 'max', 'cap'])) ??
-      undefined;
+  const active = parseBool(
+    pick(primary, ['الحالة', 'مفعل', 'مفعّل', 'فعال', 'فعّال', 'active', 'enabled', 'status']),
+    true
+  );
+  if (!active) {
+    return jsonResponse({
+      valid: false,
+      reason: 'INACTIVE',
+      message_ar: 'هذا الكوبون موقّف حالياً.',
+      message_en: 'This coupon is currently inactive.',
+    });
+  }
 
-    const includedProducts = parseList(
+  const expiresAt = pick(primary, [
+    'تاريخ الانتهاء', 'تاريخ_الانتهاء', 'الانتهاء', 'ينتهي',
+    'expires_at', 'expiry', 'expires',
+  ]);
+  if (isExpiredInRiyadh(expiresAt)) {
+    return jsonResponse({
+      valid: false,
+      reason: 'EXPIRED',
+      message_ar: 'انتهت صلاحية هذا الكوبون.',
+      message_en: 'This coupon has expired.',
+    });
+  }
+
+  const type = parseCouponType(
+    pick(primary, ['نوع الخصم', 'نوع_الخصم', 'النوع', 'type', 'discount_type'])
+  );
+  const value = parseNumber(
+    pick(primary, ['قيمة الخصم', 'قيمة_الخصم', 'القيمة', 'الخصم', 'value', 'discount', 'amount'])
+  );
+  if (value === null || value <= 0 || (type === 'percent' && value > 100)) {
+    return jsonResponse({
+      valid: false,
+      reason: 'INVALID_CODE',
+      message_ar: 'إعدادات هذا الكوبون غير مكتملة في الشيت.',
+      message_en: 'This coupon is misconfigured.',
+    });
+  }
+
+  const scope = parseScope(
+    pick(primary, ['النطاق', 'نطاق الكوبون', 'نطاق_الكوبون', 'التطبيق على', 'scope'])
+  );
+
+  const minOrder =
+    parseNumber(pick(primary, ['الحد الأدنى', 'الحد_الأدنى', 'الحد الادنى', 'min_order', 'min', 'minimum'])) ??
+    undefined;
+  const maxDiscount =
+    parseNumber(pick(primary, ['سقف الخصم', 'سقف_الخصم', 'الحد الأقصى', 'الحد_الأقصى', 'الحد الاقصى', 'max_discount', 'max', 'cap'])) ??
+    undefined;
+
+  const includedProductsSet = new Set<string>();
+  const includedCategoriesSet = new Set<string>();
+  const excludedProductsSet = new Set<string>();
+
+  for (const row of matchedRows) {
+    for (const p of parseList(
       pick(row, [
         'المنتجات المشمولة', 'المنتجات_المشمولة', 'المنتجات', 'أكواد المنتجات',
         'included_products', 'products', 'skus',
       ])
-    ).map((s) => s.toUpperCase());
-
-    const includedCategories = parseList(
+    )) {
+      includedProductsSet.add(p.toUpperCase());
+    }
+    for (const c of parseList(
       pick(row, [
         'الأقسام المشمولة', 'الأقسام_المشمولة', 'الاقسام المشمولة', 'الأقسام', 'الاقسام',
         'included_categories', 'categories',
       ])
-    );
-
-    const excludedProducts = parseList(
+    )) {
+      includedCategoriesSet.add(c);
+    }
+    for (const ex of parseList(
       pick(row, [
         'المنتجات المستثناة', 'المنتجات_المستثناة', 'المستثناة', 'استثناء منتجات',
         'excluded_products', 'exclude_products', 'excluded',
       ])
-    ).map((s) => s.toUpperCase());
-
-    const label =
-      pick(row, ['اسم الحملة', 'اسم_الحملة', 'العنوان', 'الاسم', 'الوصف', 'label', 'title', 'name']) ||
-      undefined;
-    const note =
-      pick(row, ['ملاحظات', 'ملاحظة', 'note', 'notes']) || undefined;
-
-    const coupon: ValidatedCoupon = {
-      code: rowCode,
-      type,
-      value,
-      ...(minOrder && minOrder > 0 ? { minOrder } : {}),
-      ...(maxDiscount && maxDiscount > 0 ? { maxDiscount } : {}),
-      ...(includedProducts.length > 0 ? { includedProducts } : {}),
-      ...(includedCategories.length > 0 ? { includedCategories } : {}),
-      ...(excludedProducts.length > 0 ? { excludedProducts } : {}),
-      ...(label ? { label } : {}),
-      ...(note ? { note } : {}),
-      ...(expiresAt ? { expiresAt } : {}),
-    };
-
-    return jsonResponse({
-      valid: true,
-      coupon,
-    });
+    )) {
+      excludedProductsSet.add(ex.toUpperCase());
+    }
   }
 
+  const includedProducts = Array.from(includedProductsSet);
+  const includedCategories = Array.from(includedCategoriesSet);
+  const excludedProducts = Array.from(excludedProductsSet);
+
+  const label =
+    pick(primary, ['اسم الحملة', 'اسم_الحملة', 'العنوان', 'الاسم', 'الوصف', 'label', 'title', 'name']) ||
+    undefined;
+  const note =
+    pick(primary, ['ملاحظات', 'ملاحظة', 'note', 'notes']) || undefined;
+
+  const coupon: ValidatedCoupon = {
+    code: cleanCode,
+    type,
+    value,
+    ...(scope ? { scope } : {}),
+    ...(minOrder && minOrder > 0 ? { minOrder } : {}),
+    ...(maxDiscount && maxDiscount > 0 ? { maxDiscount } : {}),
+    ...(includedProducts.length > 0 ? { includedProducts } : {}),
+    ...(includedCategories.length > 0 ? { includedCategories } : {}),
+    ...(excludedProducts.length > 0 ? { excludedProducts } : {}),
+    ...(label ? { label } : {}),
+    ...(note ? { note } : {}),
+    ...(expiresAt ? { expiresAt } : {}),
+  };
+
   return jsonResponse({
-    valid: false,
-    reason: 'INVALID_CODE',
-    message_ar: 'كود الخصم غير موجود أو غير صحيح.',
-    message_en: 'Coupon code not found.',
+    valid: true,
+    coupon,
   });
 }
 

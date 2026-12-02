@@ -12,7 +12,10 @@ export interface QuoteCartItem {
   image?: string;
   quantity: number;
   printType: PrintType;
+  printable?: boolean;
   unitPrice?: number;
+  couponExcluded?: boolean;
+  couponCodes?: string[];
   optionsSummary?: string;
   lang: 'ar' | 'en';
 }
@@ -199,7 +202,12 @@ export function closeQuoteDrawer() {
 
 export function addToQuoteCart(item: Omit<QuoteCartItem, 'key'>) {
   hydrateQuoteCart();
-  const key = `${item.id}::${item.printType}::${item.optionsSummary || ''}`;
+  const effectivePrintType: PrintType = item.printable === false ? 'plain' : item.printType;
+  const normalizedItem: Omit<QuoteCartItem, 'key'> = {
+    ...item,
+    printType: effectivePrintType,
+  };
+  const key = `${normalizedItem.id}::${normalizedItem.printType}::${normalizedItem.optionsSummary || ''}`;
   const current = quoteCartItems.get();
   const existingIdx = current.findIndex((x) => x.key === key);
 
@@ -209,13 +217,16 @@ export function addToQuoteCart(item: Omit<QuoteCartItem, 'key'>) {
       idx === existingIdx
         ? {
             ...x,
-            quantity: x.quantity + item.quantity,
-            unitPrice: item.unitPrice ?? x.unitPrice,
+            quantity: x.quantity + normalizedItem.quantity,
+            unitPrice: normalizedItem.unitPrice ?? x.unitPrice,
+            printable: normalizedItem.printable ?? x.printable,
+            couponExcluded: normalizedItem.couponExcluded ?? x.couponExcluded,
+            couponCodes: normalizedItem.couponCodes ?? x.couponCodes,
           }
         : x
     );
   } else {
-    next = [{ ...item, key }, ...current];
+    next = [{ ...normalizedItem, key }, ...current];
   }
 
   quoteCartItems.set(next);
@@ -230,7 +241,11 @@ export function updateQuoteItemQty(key: string, quantity: number) {
 }
 
 export function updateQuoteItemPrint(key: string, printType: PrintType) {
-  const next = quoteCartItems.get().map((x) => (x.key === key ? { ...x, printType } : x));
+  const next = quoteCartItems.get().map((x) => {
+    if (x.key !== key) return x;
+    if (x.printable === false) return { ...x, printType: 'plain' as PrintType };
+    return { ...x, printType };
+  });
   quoteCartItems.set(next);
   persistItems(next);
 }

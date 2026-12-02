@@ -63,6 +63,7 @@ const productSchema = buildProductSchema({
   dims,
   packing,
   price: parsePrice(product.base_price),
+  printable: product.printable !== false,
 });
 
 const breadcrumbSchema = buildProductBreadcrumbSchema({

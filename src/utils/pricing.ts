@@ -1,9 +1,11 @@
 export type CouponType = 'percent' | 'fixed';
+export type CouponScope = 'all' | 'selected';
 
 export interface AppliedCoupon {
   code: string;
   type: CouponType;
   value: number;
+  scope?: CouponScope;
   minOrder?: number;
   maxDiscount?: number;
   includedProducts?: string[];
@@ -19,6 +21,8 @@ export interface CouponTargetItem {
   category?: string;
   categoryEn?: string;
   categoryDisplay?: string;
+  couponExcluded?: boolean;
+  couponCodes?: string[];
 }
 
 const ARABIC_INDIC_DIGITS: Record<string, string> = {
@@ -60,27 +64,35 @@ function normalizeText(input: string): string {
 
 /**
  * Checks whether a specific product is covered by a coupon's inclusion/exclusion rules.
- * Exclusion always takes precedence. If neither includedProducts nor includedCategories
- * is specified, all non-excluded products are eligible.
+ * Priority:
+ * 1. Product-level `couponExcluded` checkbox (مستثنى_من_الخصم) -> always excluded.
+ * 2. Coupon-level `excludedProducts` (المنتجات المستثناة) -> always excluded.
+ * 3. Product-level `couponCodes` tag (كوبون_المنتج) matching coupon.code -> eligible.
+ * 4. Coupon-level `includedProducts` or `includedCategories` match -> eligible.
+ * 5. Otherwise eligible ONLY if coupon is NOT restricted (`scope !== 'selected'` and no explicit include lists).
  */
 export function isItemEligibleForCoupon(
   item: CouponTargetItem,
   coupon: AppliedCoupon | null
 ): boolean {
   if (!coupon) return false;
+  if (item.couponExcluded) return false;
+
   const itemId = (item.id || '').trim().toUpperCase();
+  const couponCode = (coupon.code || '').trim().toUpperCase();
 
   const excluded = (coupon.excludedProducts || []).map((s) => s.trim().toUpperCase()).filter(Boolean);
   if (itemId && excluded.includes(itemId)) {
     return false;
   }
 
-  const incProducts = (coupon.includedProducts || []).map((s) => s.trim().toUpperCase()).filter(Boolean);
-  const incCategories = (coupon.includedCategories || []).map((s) => normalizeText(s)).filter(Boolean);
-
-  if (incProducts.length === 0 && incCategories.length === 0) {
+  const itemCouponTags = (item.couponCodes || []).map((s) => s.trim().toUpperCase()).filter(Boolean);
+  if (couponCode && itemCouponTags.includes(couponCode)) {
     return true;
   }
+
+  const incProducts = (coupon.includedProducts || []).map((s) => s.trim().toUpperCase()).filter(Boolean);
+  const incCategories = (coupon.includedCategories || []).map((s) => normalizeText(s)).filter(Boolean);
 
   if (itemId && incProducts.includes(itemId)) {
     return true;
@@ -97,12 +109,18 @@ export function isItemEligibleForCoupon(
     }
   }
 
-  return false;
+  // If coupon is explicitly restricted to selected items or has inclusion lists, reject non-matching items
+  if (coupon.scope === 'selected' || incProducts.length > 0 || incCategories.length > 0) {
+    return false;
+  }
+
+  return true;
 }
 
 export function isCouponTargeted(coupon: AppliedCoupon | null): boolean {
   if (!coupon) return false;
   return Boolean(
+    coupon.scope === 'selected' ||
     (coupon.includedProducts && coupon.includedProducts.length > 0) ||
     (coupon.includedCategories && coupon.includedCategories.length > 0) ||
     (coupon.excludedProducts && coupon.excludedProducts.length > 0)

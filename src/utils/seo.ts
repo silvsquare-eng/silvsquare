@@ -57,6 +57,7 @@ export function buildProductSchema({
   dims,
   packing,
   price,
+  printable = true,
 }: {
   id: string;
   name: string;
@@ -68,6 +69,7 @@ export function buildProductSchema({
   dims?: string;
   packing?: string;
   price?: number | null;
+  printable?: boolean;
 }) {
   const additionalProperty: Record<string, string>[] = [];
   if (dims) {
@@ -84,11 +86,13 @@ export function buildProductSchema({
       value: packing,
     });
   }
-  additionalProperty.push({
-    '@type': 'PropertyValue',
-    name: lang === 'en' ? 'Custom Printing' : 'الطباعة الخاصة',
-    value: lang === 'en' ? 'Available with brand logo' : 'متوفرة بطباعة شعارك',
-  });
+  if (printable !== false) {
+    additionalProperty.push({
+      '@type': 'PropertyValue',
+      name: lang === 'en' ? 'Custom Printing' : 'الطباعة الخاصة',
+      value: lang === 'en' ? 'Available with brand logo' : 'متوفرة بطباعة شعارك',
+    });
+  }
 
   return {
     '@context': 'https://schema.org',

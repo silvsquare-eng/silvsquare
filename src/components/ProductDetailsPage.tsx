@@ -216,8 +216,12 @@ export function ProductDetailsPage({
     const currentIdx = activeImageIndex !== null ? activeImageIndex : 0;
     const displayImage = galleryImages[currentIdx] || galleryImages[0];
 
-    const printLabel =
-      printType === "custom_logo"
+    const isPrintable = product.printable !== false;
+    const effectivePrintType: PrintType = isPrintable ? printType : "plain";
+
+    const printLabel = !isPrintable
+      ? (lang === "en" ? "Ready Stock (Plain Only)" : "جاهز (بدون طباعة)")
+      : effectivePrintType === "custom_logo"
         ? (lang === "en" ? "Custom Logo Printing" : "طباعة شعار خاص")
         : (lang === "en" ? "Plain (No Print)" : "سادة بدون طباعة");
 
@@ -229,6 +233,8 @@ export function ProductDetailsPage({
         category: product.category,
         categoryEn: product.category_en,
         categoryDisplay: baseCategory,
+        couponExcluded: product.coupon_excluded,
+        couponCodes: product.coupon_codes,
       },
       appliedCoupon
     );
@@ -271,8 +277,11 @@ export function ProductDetailsPage({
               category: baseCategory,
               image: displayImage,
               quantity,
-              printType,
+              printType: effectivePrintType,
+              printable: isPrintable ? undefined : false,
               unitPrice: unitPrice ?? undefined,
+              couponExcluded: product.coupon_excluded ? true : undefined,
+              couponCodes: product.coupon_codes,
               optionsSummary: optionsSummary || [dims, packing].filter(Boolean).join(" • ") || undefined,
               lang,
             });
@@ -521,7 +530,9 @@ export function ProductDetailsPage({
                                         <Printer className="w-4 h-4 text-primary-accent flex-shrink-0" />
                                         <dt className="text-neutral-500">{lang === "en" ? "Branding:" : "الطباعة:"}</dt>
                                         <dd className="font-semibold text-primary-dark">
-                                          {lang === "en" ? "Plain or Custom Logo" : "سادة أو طباعة شعارك"}
+                                          {isPrintable
+                                            ? (lang === "en" ? "Plain or Custom Logo" : "سادة أو طباعة شعارك")
+                                            : (lang === "en" ? "Ready stock (No printing)" : "جاهز بدون طباعة")}
                                         </dd>
                                       </div>
                                     </dl>
@@ -558,34 +569,36 @@ export function ProductDetailsPage({
                                         }
 
                                         {/* Print Type & Quantity Selector */ }
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6">
-                                          <div>
-                                            <span className="block text-xs font-bold text-neutral-700 mb-1.5">
-                                              {lang === "en" ? "Print Option" : "خيار الطباعة"}
-                                            </span>
-                                            <div className="grid grid-cols-2 gap-1.5 p-1 bg-neutral-100 rounded-xl">
-                                              <button
-                                                type="button"
-                                                onClick={() => setPrintType("plain")}
-                                                className={`py-2 rounded-lg text-xs font-bold transition-colors ${printType === "plain"
-                                                    ? "bg-primary-dark text-white shadow-xs"
-                                                    : "text-neutral-600 hover:text-primary-dark"
-                                                  }`}
-                                              >
-                                                {lang === "en" ? "Plain Stock" : "سادة جاهز"}
-                                              </button>
-                                              <button
-                                                type="button"
-                                                onClick={() => setPrintType("custom_logo")}
-                                                className={`py-2 rounded-lg text-xs font-bold transition-colors ${printType === "custom_logo"
-                                                    ? "bg-primary-accent text-white shadow-xs"
-                                                    : "text-neutral-600 hover:text-primary-dark"
-                                                  }`}
-                                              >
-                                                {lang === "en" ? "Custom Logo" : "طباعة شعار"}
-                                              </button>
+                                        <div className={`grid grid-cols-1 ${isPrintable ? "sm:grid-cols-2" : ""} gap-3 mb-6`}>
+                                          {isPrintable && (
+                                            <div>
+                                              <span className="block text-xs font-bold text-neutral-700 mb-1.5">
+                                                {lang === "en" ? "Print Option" : "خيار الطباعة"}
+                                              </span>
+                                              <div className="grid grid-cols-2 gap-1.5 p-1 bg-neutral-100 rounded-xl">
+                                                <button
+                                                  type="button"
+                                                  onClick={() => setPrintType("plain")}
+                                                  className={`py-2 rounded-lg text-xs font-bold transition-colors ${printType === "plain"
+                                                      ? "bg-primary-dark text-white shadow-xs"
+                                                      : "text-neutral-600 hover:text-primary-dark"
+                                                    }`}
+                                                >
+                                                  {lang === "en" ? "Plain Stock" : "سادة جاهز"}
+                                                </button>
+                                                <button
+                                                  type="button"
+                                                  onClick={() => setPrintType("custom_logo")}
+                                                  className={`py-2 rounded-lg text-xs font-bold transition-colors ${printType === "custom_logo"
+                                                      ? "bg-primary-accent text-white shadow-xs"
+                                                      : "text-neutral-600 hover:text-primary-dark"
+                                                    }`}
+                                                >
+                                                  {lang === "en" ? "Custom Logo" : "طباعة شعار"}
+                                                </button>
+                                              </div>
                                             </div>
-                                          </div>
+                                          )}
 
                                           <div>
                                             <label htmlFor="product-qty" className="block text-xs font-bold text-neutral-700 mb-1.5">
@@ -651,7 +664,8 @@ export function ProductDetailsPage({
                                     </section>
                                   )}
 
-                                  {/* Branding & Printing Service Banner */}
+                                  {/* Branding & Printing Service Banner (only for printable products) */}
+                                  {isPrintable && (
                                     <div className="mt-14 bg-white rounded-3xl overflow-hidden shadow-sm border border-neutral-100 flex flex-col md:flex-row items-stretch">
                                       <div className="w-full md:w-1/2 p-8 md:p-12 flex flex-col justify-center order-2 md:order-1">
                                         <span className="text-sm font-bold text-primary-accent mb-3 block">{brandingTitle}</span>
@@ -679,6 +693,7 @@ export function ProductDetailsPage({
                                         />
                                       </div>
                                     </div>
+                                  )}
                                   </div>
 
                                   {/* Sticky Mobile CTA Bar */}

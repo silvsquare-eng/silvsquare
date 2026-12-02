@@ -22,6 +22,9 @@ export interface CatalogProductSummary {
   dims?: string;
   packing?: string;
   price?: number;
+  printable?: boolean;
+  coupon_excluded?: boolean;
+  coupon_codes?: string[];
   model_3d?: string;
 }
 
@@ -105,7 +108,10 @@ function isValidImageUrl(url?: string): url is string {
         image: allImages[0],
         quantity: 1,
         printType: "plain",
+        printable: product.printable === false ? false : undefined,
         unitPrice: typeof product.price === "number" && product.price > 0 ? product.price : undefined,
+        couponExcluded: product.coupon_excluded ? true : undefined,
+        couponCodes: product.coupon_codes,
         optionsSummary: [product.dims, product.packing].filter(Boolean).join(" • ") || undefined,
         lang,
       });

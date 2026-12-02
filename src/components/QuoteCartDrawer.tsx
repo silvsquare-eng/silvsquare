@@ -91,7 +91,15 @@ export function QuoteCartDrawer({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
     let unpriced = 0;
     let eligibleCount = 0;
     for (const item of items) {
-      const itemEligible = isItemEligibleForCoupon({ id: item.id, category: item.category }, appliedCoupon);
+      const itemEligible = isItemEligibleForCoupon(
+        {
+          id: item.id,
+          category: item.category,
+          couponExcluded: item.couponExcluded,
+          couponCodes: item.couponCodes,
+        },
+        appliedCoupon
+      );
       if (itemEligible) eligibleCount++;
       if (typeof item.unitPrice === 'number' && Number.isFinite(item.unitPrice) && item.unitPrice > 0) {
         const line = item.unitPrice * item.quantity;
@@ -159,9 +167,11 @@ export function QuoteCartDrawer({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
 
     items.forEach((item, idx) => {
       const printLabel =
-        item.printType === 'custom_logo'
-          ? (lang === 'en' ? 'Custom Logo Print' : 'طباعة شعار خاص')
-          : (lang === 'en' ? 'Plain (No Print)' : 'سادة بدون طباعة');
+        item.printable === false
+          ? (lang === 'en' ? 'Ready Stock (No Print)' : 'جاهز (بدون طباعة)')
+          : item.printType === 'custom_logo'
+            ? (lang === 'en' ? 'Custom Logo Print' : 'طباعة شعار خاص')
+            : (lang === 'en' ? 'Plain (No Print)' : 'سادة بدون طباعة');
       const productUrl = `${SITE_URL}${urlPrefix}/catalog/${encodeURIComponent(item.id)}/`;
 
       lines.push(`${idx + 1}) ${item.name}`);
@@ -349,7 +359,16 @@ export function QuoteCartDrawer({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
               {items.map((item) => {
                 const hasPrice = typeof item.unitPrice === 'number' && item.unitPrice > 0;
                 const lineTotal = hasPrice ? Math.round((item.unitPrice as number) * item.quantity * 100) / 100 : 0;
-                const itemCovered = isItemEligibleForCoupon({ id: item.id, category: item.category }, appliedCoupon);
+                const itemCovered = isItemEligibleForCoupon(
+                  {
+                    id: item.id,
+                    category: item.category,
+                    couponExcluded: item.couponExcluded,
+                    couponCodes: item.couponCodes,
+                  },
+                  appliedCoupon
+                );
+                const showCoverageBadge = Boolean(appliedCoupon && (targetedCoupon || item.couponExcluded));
 
                 return (
                   <div
@@ -394,7 +413,7 @@ export function QuoteCartDrawer({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
                             {t.onQuote}
                           </span>
                         ) : null}
-                        {targetedCoupon && appliedCoupon && (
+                        {showCoverageBadge && (
                           <span
                             className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${
                               itemCovered
@@ -414,30 +433,36 @@ export function QuoteCartDrawer({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
 
                       {/* Print type + Qty */}
                       <div className="flex flex-wrap items-center justify-between gap-2 mt-3">
-                        <div className="inline-flex rounded-lg border border-neutral-200 bg-white p-0.5 text-xs">
-                          <button
-                            type="button"
-                            onClick={() => updateQuoteItemPrint(item.key, 'plain')}
-                            className={`px-2 py-1 rounded-md font-medium transition-colors ${
-                              item.printType === 'plain'
-                                ? 'bg-primary-dark text-white'
-                                : 'text-neutral-600 hover:text-primary-dark'
-                            }`}
-                          >
-                            {t.plain}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => updateQuoteItemPrint(item.key, 'custom_logo')}
-                            className={`px-2 py-1 rounded-md font-medium transition-colors ${
-                              item.printType === 'custom_logo'
-                                ? 'bg-primary-accent text-white'
-                                : 'text-neutral-600 hover:text-primary-dark'
-                            }`}
-                          >
-                            {t.customLogo}
-                          </button>
-                        </div>
+                        {item.printable === false ? (
+                          <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-neutral-200/70 text-neutral-600 text-[11px] font-semibold">
+                            {lang === 'en' ? 'Plain only' : 'جاهز (بدون طباعة)'}
+                          </span>
+                        ) : (
+                          <div className="inline-flex rounded-lg border border-neutral-200 bg-white p-0.5 text-xs">
+                            <button
+                              type="button"
+                              onClick={() => updateQuoteItemPrint(item.key, 'plain')}
+                              className={`px-2 py-1 rounded-md font-medium transition-colors ${
+                                item.printType === 'plain'
+                                  ? 'bg-primary-dark text-white'
+                                  : 'text-neutral-600 hover:text-primary-dark'
+                              }`}
+                            >
+                              {t.plain}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => updateQuoteItemPrint(item.key, 'custom_logo')}
+                              className={`px-2 py-1 rounded-md font-medium transition-colors ${
+                                item.printType === 'custom_logo'
+                                  ? 'bg-primary-accent text-white'
+                                  : 'text-neutral-600 hover:text-primary-dark'
+                              }`}
+                            >
+                              {t.customLogo}
+                            </button>
+                          </div>
+                        )}
 
                         <div className="inline-flex items-center gap-1.5 bg-white border border-neutral-200 rounded-lg px-1.5 py-0.5">
                           <span className="text-[11px] text-neutral-500 px-1">{t.qtyLabel}:</span>
