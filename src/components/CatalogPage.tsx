@@ -76,8 +76,15 @@ export function CatalogPage({
   }, [loadedFull, loadingFull, dataEndpoint, lang]);
 
   const urlPrefix = lang === 'en' ? '/en' : '';
-  const showCatalog2Nav = isCatalog2VisibleInNav();
-  const catalog2Label = getCatalog2Label(lang);
+  const liveShowCat2 = liveOverrides.settings['catalog.show_catalog2_nav'];
+  const showCatalog2Nav =
+    liveShowCat2 !== undefined
+      ? ['true', '1', 'yes', 'on', 'نعم', 'تشغيل'].includes(liveShowCat2.trim().toLowerCase())
+      : isCatalog2VisibleInNav();
+  const catalog2Label =
+    lang === 'en'
+      ? (liveOverrides.settings['catalog.catalog2_label_en']?.trim() || getCatalog2Label('en'))
+      : (liveOverrides.settings['catalog.catalog2_label_ar']?.trim() || getCatalog2Label('ar'));
 
   const t = {
     all: allLabel,

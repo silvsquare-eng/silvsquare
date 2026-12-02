@@ -299,7 +299,9 @@ export function ProductDetailsPage({
 
           const backCatalogHref = `${urlPrefix}${isCatalog2 ? "/catalog2/" : "/catalog/"}`;
           const catalogLabel = isCatalog2
-            ? getCatalog2Label(lang)
+            ? (lang === "en"
+                ? (liveOverrides.settings["catalog.catalog2_label_en"]?.trim() || getCatalog2Label("en"))
+                : (liveOverrides.settings["catalog.catalog2_label_ar"]?.trim() || getCatalog2Label("ar")))
             : (lang === "en" ? "Main Catalog" : "الكتالوج الأساسي");
 
           const quoteText = lang === "en"

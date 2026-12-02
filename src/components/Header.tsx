@@ -3,6 +3,7 @@ import { Menu, X, ShoppingBag } from 'lucide-react';
 import { SITE_CONFIG, SECTION_IDS, isCatalog2VisibleInNav, getCatalog2Label } from '@/config/site';
 import { useModal } from '@/hooks/useModal';
 import { useQuoteCart } from '@/stores/quoteCart';
+import { useLiveOverrides } from '@/stores/liveOverrides';
 
 export function Header({ currentPath = '/', lang = 'ar' }: { currentPath?: string, lang?: 'ar' | 'en' }) {
   const [scrolled, setScrolled] = useState(false);
@@ -10,6 +11,7 @@ export function Header({ currentPath = '/', lang = 'ar' }: { currentPath?: strin
   const [activeSection, setActiveSection] = useState('');
   const { openModal } = useModal();
   const { totalCount: cartCount, openQuoteDrawer, hydrateQuoteCart } = useQuoteCart();
+  const liveOverrides = useLiveOverrides();
   const isHome = currentPath === '/' || currentPath === '/en' || currentPath === '/en/';
 
   useEffect(() => {
@@ -29,8 +31,15 @@ export function Header({ currentPath = '/', lang = 'ar' }: { currentPath?: strin
   ];
 
   const urlPrefix = lang === 'en' ? '/en' : '';
-  const showCatalog2Nav = isCatalog2VisibleInNav();
-  const catalog2Label = getCatalog2Label(lang);
+  const liveShowCat2 = liveOverrides.settings['catalog.show_catalog2_nav'];
+  const showCatalog2Nav =
+    liveShowCat2 !== undefined
+      ? ['true', '1', 'yes', 'on', 'نعم', 'تشغيل'].includes(liveShowCat2.trim().toLowerCase())
+      : isCatalog2VisibleInNav();
+  const catalog2Label =
+    lang === 'en'
+      ? (liveOverrides.settings['catalog.catalog2_label_en']?.trim() || getCatalog2Label('en'))
+      : (liveOverrides.settings['catalog.catalog2_label_ar']?.trim() || getCatalog2Label('ar'));
   const homeText = lang === 'en' ? (SITE_CONFIG.ui_en?.home || 'Home') : (SITE_CONFIG.ui?.home || 'الرئيسية');
   const productsText = lang === 'en' ? (SITE_CONFIG.ui_en?.products || 'Products') : (SITE_CONFIG.ui?.products || 'المنتجات');
   const quoteText = lang === 'en' ? (SITE_CONFIG.ui_en?.request_quote || 'Request Quote') : (SITE_CONFIG.ui?.request_quote || 'اطلب تسعيرة');
