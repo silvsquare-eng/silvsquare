@@ -23,6 +23,7 @@ import {
   ChevronRight,
   ChevronLeft,
   KeyRound,
+  Image as ImageIcon,
 } from 'lucide-react';
 import {
   StripeBadge,
@@ -41,10 +42,11 @@ import {
 } from './AdminApi';
 import { ProductDrawer } from './ProductDrawer';
 import { CouponDrawer } from './CouponDrawer';
+import { R2MediaStudio } from './R2MediaStudio';
 import { formatSAR } from '@/utils/pricing';
 import { SITE_CONFIG } from '@/config/site';
 
-type NavTab = 'overview' | 'products' | 'coupons' | 'settings';
+type NavTab = 'overview' | 'products' | 'coupons' | 'media' | 'settings';
 
 export function AdminDashboard() {
   const [activeTab, setActiveTab] = useState<NavTab>('overview');
@@ -417,6 +419,7 @@ export function AdminDashboard() {
     { id: 'overview', label: 'نظرة عامة', icon: LayoutDashboard },
     { id: 'products', label: 'المنتجات والأسعار', icon: Package, count: status?.counts.totalProducts },
     { id: 'coupons', label: 'الكوبونات والعروض', icon: Ticket, count: status?.counts.activeCoupons },
+    { id: 'media', label: 'استوديو الصور (R2)', icon: ImageIcon },
     { id: 'settings', label: 'الإعدادات والمندوبون', icon: Settings },
   ];
 
@@ -1396,7 +1399,18 @@ export function AdminDashboard() {
             </div>
           )}
 
-          {/* ===================== TAB 4: SETTINGS & REPS ===================== */}
+          {/* ===================== TAB 4: R2 MEDIA STUDIO ===================== */}
+          {activeTab === 'media' && (
+            <R2MediaStudio
+              onToast={showToast}
+              onProductUpdated={() => {
+                void loadProducts();
+                void loadStatus();
+              }}
+            />
+          )}
+
+          {/* ===================== TAB 5: SETTINGS & REPS ===================== */}
           {activeTab === 'settings' && (
             <div className="space-y-6">
               <StripePageHeader

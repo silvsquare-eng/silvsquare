@@ -176,8 +176,11 @@ export function ProductDetailsPage({
       .map(([k, v]) => `${k}: ${v}`)
       .join(" | ");
 
+    const liveOv = liveOverrides.source === "d1" ? liveOverrides.products[product.id] : undefined;
+    const effectiveMainImage = liveOv?.img || product.main_image;
+    const effectiveAdditionalImages = liveOv?.imgs && liveOv.imgs.length > 0 ? liveOv.imgs : (product.additional_images || []);
     const urlPrefix = lang === "en" ? "/en" : "";
-    const validAdditionalImages = (product.additional_images || []).filter(isValidImageUrl);
+    const validAdditionalImages = effectiveAdditionalImages.filter(isValidImageUrl);
 
     const getColorImage = (): string | undefined => {
       if (product?.option_images) {
@@ -196,7 +199,7 @@ export function ProductDetailsPage({
       const colorKey = Object.keys(optionsToUse || {}).find(
         (k) => k.toLowerCase() === "colors" || k === "اللون" || k === "color"
       );
-      const validMain = isValidImageUrl(product.main_image) ? product.main_image : validAdditionalImages[0];
+      const validMain = isValidImageUrl(effectiveMainImage) ? effectiveMainImage : validAdditionalImages[0];
       if (!colorKey) return validMain;
 
       const selectedColor = selectedOptions[colorKey];
@@ -218,7 +221,6 @@ export function ProductDetailsPage({
     const currentIdx = activeImageIndex !== null ? activeImageIndex : 0;
     const displayImage = galleryImages[currentIdx] || galleryImages[0];
 
-    const liveOv = liveOverrides.source === "d1" ? liveOverrides.products[product.id] : undefined;
     const isPrintable = liveOv?.pr !== undefined ? liveOv.pr !== false : product.printable !== false;
     const effectiveCouponExcluded = liveOv?.ex !== undefined ? Boolean(liveOv.ex) : Boolean(product.coupon_excluded);
     const effectivePrintType: PrintType = isPrintable ? printType : "plain";

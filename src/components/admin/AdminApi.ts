@@ -53,6 +53,47 @@ export interface AdminCoupon {
   updatedAt?: string;
 }
 
+export interface R2MediaItem {
+  key: string;
+  filename: string;
+  folder: string;
+  size: number;
+  uploaded: string;
+  contentType: string;
+  url: string;
+  proxyUrl: string;
+}
+
+export async function uploadFilesToR2(
+  files: FileList | File[],
+  folder = 'silvsquaresa'
+): Promise<R2MediaItem[]> {
+  const form = new FormData();
+  form.append('folder', folder);
+  for (const f of Array.from(files)) {
+    form.append('files', f);
+  }
+
+  const headers: Record<string, string> = {};
+  const key = getStoredAdminKey();
+  if (key) headers['X-Admin-Key'] = key;
+
+  const res = await fetch('/api/admin/media', {
+    method: 'POST',
+    headers,
+    body: form,
+  });
+  const ct = res.headers.get('content-type') || '';
+  if (!ct.includes('application/json')) {
+    throw new Error('خدمة R2 غير نشطة في هذه البيئة.');
+  }
+  const data = (await res.json()) as { ok?: boolean; uploaded?: R2MediaItem[]; message?: string };
+  if (!res.ok || !data.ok) {
+    throw new Error(data.message || `HTTP ${res.status}`);
+  }
+  return data.uploaded || [];
+}
+
 const ADMIN_KEY_STORAGE = 'ss_admin_key_v1';
 
 export function getStoredAdminKey(): string {

@@ -7,6 +7,8 @@ export interface ProductOverride {
   pr?: boolean;      // printable (false when disabled)
   ex?: boolean;      // coupon_excluded
   h?: boolean;       // hidden (active = 0)
+  img?: string;      // live R2 main_image
+  imgs?: string[];   // live R2 additional_images
 }
 
 export interface LiveOverridesState {

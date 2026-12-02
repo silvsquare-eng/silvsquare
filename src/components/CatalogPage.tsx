@@ -126,6 +126,8 @@ export function CatalogPage({
           ...(ov.p !== undefined ? { price: ov.p ?? undefined } : {}),
           ...(ov.pr === false ? { printable: false } : {}),
           ...(ov.ex ? { coupon_excluded: true } : {}),
+          ...(ov.img ? { main_image: ov.img } : {}),
+          ...(ov.imgs ? { additional_images: ov.imgs } : {}),
         };
       });
   }, [allProducts, liveOverrides]);
