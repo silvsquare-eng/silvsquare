@@ -11,11 +11,14 @@ interface OverrideRow {
   description: string;
   description_en: string;
   base_price: number | null;
+  option_prices_json?: string;
   printable: number;
   coupon_excluded: number;
   active: number;
   main_image: string;
   additional_images: string;
+  sort_order: number;
+  sort_order_override?: number;
 }
 
 interface PromotionRow {
@@ -89,14 +92,16 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     const [prodRes, settingsRes, promoRes, repsRes] = await Promise.all([
       db.prepare(
         `SELECT id, catalog_group, catalog_override, name, name_en, category, category_en,
-                description, description_en, base_price, printable, coupon_excluded, active,
-                main_image, additional_images
+                description, description_en, base_price, option_prices_json, printable, coupon_excluded, active,
+                main_image, additional_images, sort_order, sort_order_override
          FROM products
          WHERE base_price IS NOT NULL
             OR printable = 0
             OR coupon_excluded = 1
             OR active = 0
             OR catalog_override = 1
+            OR sort_order_override = 1
+            OR (option_prices_json IS NOT NULL AND option_prices_json != '{}' AND option_prices_json != '')
             OR main_image LIKE 'https://r2.silvsquare.com/%'
             OR main_image LIKE '%/api/media/%'`
       ).all<OverrideRow>(),
@@ -119,7 +124,17 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
 
     const products: Record<
       string,
-      { p?: number | null; pr?: boolean; ex?: boolean; h?: boolean; cg?: number; img?: string; imgs?: string[] }
+      {
+        p?: number | null;
+        op?: Record<string, number>;
+        so?: number;
+        pr?: boolean;
+        ex?: boolean;
+        h?: boolean;
+        cg?: number;
+        img?: string;
+        imgs?: string[];
+      }
     > = {};
     const moved: {
       id: string;
@@ -133,6 +148,8 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
       main_image: string;
       additional_images: string[];
       price?: number;
+      option_prices?: Record<string, number>;
+      sort_order?: number;
       printable?: boolean;
       coupon_excluded?: boolean;
     }[] = [];
@@ -140,6 +157,8 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     for (const row of prodRes.results || []) {
       const entry: {
         p?: number | null;
+        op?: Record<string, number>;
+        so?: number;
         pr?: boolean;
         ex?: boolean;
         h?: boolean;
@@ -149,6 +168,17 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
       } = {};
       if (row.base_price !== null && row.base_price !== undefined && Number(row.base_price) > 0) {
         entry.p = Number(row.base_price);
+      }
+      const parsedOp = safeJsonParse<Record<string, number>>(row.option_prices_json, {});
+      const cleanOp: Record<string, number> = {};
+      for (const [k, v] of Object.entries(parsedOp)) {
+        if (typeof v === 'number' && Number.isFinite(v) && v > 0) cleanOp[k] = v;
+      }
+      if (Object.keys(cleanOp).length > 0) {
+        entry.op = cleanOp;
+      }
+      if ((row.sort_order_override === 1 || row.catalog_override === 1) && Number(row.sort_order) > 0) {
+        entry.so = Number(row.sort_order);
       }
       if (row.printable === 0) entry.pr = false;
       if (row.coupon_excluded === 1) entry.ex = true;
@@ -168,6 +198,8 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
             main_image: row.main_image,
             additional_images: safeJsonParse<string[]>(row.additional_images, []).slice(0, 3),
             ...(entry.p ? { price: entry.p } : {}),
+            ...(entry.op ? { option_prices: entry.op } : {}),
+            ...(Number(row.sort_order) > 0 ? { sort_order: Number(row.sort_order) } : {}),
             ...(entry.pr === false ? { printable: false } : {}),
             ...(entry.ex ? { coupon_excluded: true } : {}),
           });

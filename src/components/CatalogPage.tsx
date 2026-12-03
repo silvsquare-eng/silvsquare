@@ -141,10 +141,21 @@ export function CatalogPage({
         };
       });
 
-    // 2. Include items moved INTO this catalog via /admin/
+    // 2. Include items moved INTO this catalog via /admin/ — always append at the END (not first!),
+    //    then sort by explicit sort_order (so item #1 stays #1 and moved items sit at the end unless renumbered).
+    let combined: (CatalogProductSummary & { _sortOrder: number; _origIdx: number })[] = baseList.map((p, idx) => {
+      const ov = map[p.id];
+      return {
+        ...p,
+        _sortOrder: typeof ov?.so === 'number' && ov.so > 0 ? ov.so : idx + 1,
+        _origIdx: idx,
+      };
+    });
+
     if (!lockedCategorySlug && liveOverrides.moved.length > 0) {
       const existingIds = new Set(baseList.map((p) => p.id));
-      const incoming: CatalogProductSummary[] = [];
+      const incoming: (CatalogProductSummary & { _sortOrder: number; _origIdx: number })[] = [];
+      let fallbackTail = baseList.length + 1000;
       for (const m of liveOverrides.moved) {
         if (m.cg !== currentCatalogNum || existingIds.has(m.id)) continue;
         const canon = getCanonicalCategory(m.category);
@@ -159,14 +170,17 @@ export function CatalogPage({
           ...(m.price ? { price: m.price } : {}),
           ...(m.printable === false ? { printable: false } : {}),
           ...(m.coupon_excluded ? { coupon_excluded: true } : {}),
+          _sortOrder: typeof m.sort_order === 'number' && m.sort_order > 0 ? m.sort_order : fallbackTail++,
+          _origIdx: fallbackTail,
         });
       }
       if (incoming.length > 0) {
-        return [...incoming, ...baseList];
+        combined = [...combined, ...incoming];
       }
     }
 
-    return baseList;
+    combined.sort((a, b) => a._sortOrder - b._sortOrder || a._origIdx - b._origIdx);
+    return combined;
   }, [allProducts, liveOverrides, isCatalog2, lockedCategorySlug, lang]);
 
   const filteredProducts = useMemo(() => {

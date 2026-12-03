@@ -145,6 +145,8 @@ export async function ensureD1Schema(db: D1Database): Promise<void> {
   // Idempotent additive columns for existing databases
   const additiveAlters = [
     `ALTER TABLE products ADD COLUMN catalog_override INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE products ADD COLUMN option_prices_json TEXT NOT NULL DEFAULT '{}'`,
+    `ALTER TABLE products ADD COLUMN sort_order_override INTEGER NOT NULL DEFAULT 0`,
     `ALTER TABLE reps ADD COLUMN show_in_qr INTEGER NOT NULL DEFAULT 1`,
     `ALTER TABLE reps ADD COLUMN qr_name TEXT NOT NULL DEFAULT ''`,
     `ALTER TABLE reps ADD COLUMN qr_role TEXT NOT NULL DEFAULT 'مستشار المبيعات'`,

@@ -240,3 +240,99 @@ export function StripeDrawer({
     </dialog>
   );
 }
+
+/**
+ * Large Centered Modal built on native <dialog closedby="any">
+ * with Safari backdrop-click light-dismiss fallback — spacious and high-readability.
+ */
+export function StripeModal({
+  open,
+  onClose,
+  title,
+  subtitle,
+  children,
+  footer,
+  maxWidthClass = 'max-w-4xl',
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  subtitle?: string;
+  children: ReactNode;
+  footer?: ReactNode;
+  maxWidthClass?: string;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (open && !dialog.open) {
+      dialog.showModal();
+    } else if (!open && dialog.open) {
+      dialog.close();
+    }
+  }, [open]);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+
+    const handleNativeClose = () => onClose();
+    dialog.addEventListener('close', handleNativeClose);
+
+    let handleBackdropClick: ((event: MouseEvent) => void) | null = null;
+    if (!('closedBy' in HTMLDialogElement.prototype)) {
+      handleBackdropClick = (event: MouseEvent) => {
+        if (event.target !== dialog) return;
+        const rect = dialog.getBoundingClientRect();
+        const isInside =
+          rect.top <= event.clientY &&
+          event.clientY <= rect.top + rect.height &&
+          rect.left <= event.clientX &&
+          event.clientX <= rect.left + rect.width;
+        if (!isInside) dialog.close();
+      };
+      dialog.addEventListener('click', handleBackdropClick);
+    }
+
+    return () => {
+      dialog.removeEventListener('close', handleNativeClose);
+      if (handleBackdropClick) dialog.removeEventListener('click', handleBackdropClick);
+    };
+  }, [onClose]);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      {...({ closedby: 'any' } as Record<string, string>)}
+      aria-label={title}
+      className={`m-auto p-0 w-[94vw] ${maxWidthClass} max-h-[92dvh] rounded-2xl bg-white shadow-2xl border border-[#E3E8EE] overflow-hidden backdrop:bg-[#0A2540]/60 backdrop:backdrop-blur-[2px]`}
+    >
+      <div className="flex flex-col max-h-[92dvh] bg-white" dir="rtl">
+        <div className="flex items-start justify-between gap-4 px-6 sm:px-8 py-5 border-b border-[#E3E8EE] bg-[#F7F9FC]">
+          <div className="min-w-0">
+            <h2 className="text-lg sm:text-xl font-bold text-[#0A2540] leading-snug">{title}</h2>
+            {subtitle && <p className="text-sm text-[#596780] mt-1">{subtitle}</p>}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="إغلاق"
+            className="p-2 rounded-xl text-[#596780] hover:text-[#0A2540] hover:bg-[#E3E8EE]/70 transition-colors shrink-0"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-6 sm:px-8 py-6 space-y-6">{children}</div>
+
+        {footer && (
+          <div className="px-6 sm:px-8 py-4 border-t border-[#E3E8EE] bg-[#F7F9FC] flex items-center justify-between gap-3">
+            {footer}
+          </div>
+        )}
+      </div>
+    </dialog>
+  );
+}

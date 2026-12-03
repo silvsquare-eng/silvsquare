@@ -92,8 +92,23 @@ export function AdminDashboard() {
   const [page, setPage] = useState(1);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [inlinePrices, setInlinePrices] = useState<Record<string, string>>({});
+  const [inlineSortOrders, setInlineSortOrders] = useState<Record<string, string>>({});
+  const [tableDensity, setTableDensity] = useState<'normal' | 'large' | 'xlarge'>(() => {
+    if (typeof window === 'undefined') return 'large';
+    const saved = localStorage.getItem('ss_admin_table_density_v1');
+    return saved === 'normal' || saved === 'large' || saved === 'xlarge' ? saved : 'large';
+  });
   const [bulkPriceInput, setBulkPriceInput] = useState('');
   const [bulkBusy, setBulkBusy] = useState(false);
+
+  const changeTableDensity = (next: 'normal' | 'large' | 'xlarge') => {
+    setTableDensity(next);
+    try {
+      localStorage.setItem('ss_admin_table_density_v1', next);
+    } catch {
+      // ignore
+    }
+  };
 
   // Coupons & Automatic Offers state
   const [offersSubTab, setOffersSubTab] = useState<'promotions' | 'coupons'>('promotions');
@@ -178,6 +193,7 @@ export function AdminDashboard() {
       setProductsTotal(res.total || 0);
       setCategories(res.categories || []);
       setInlinePrices({});
+      setInlineSortOrders({});
     } catch (err) {
       showToast('error', err instanceof Error ? err.message : 'تعذّر تحميل المنتجات.');
     } finally {
@@ -361,6 +377,63 @@ export function AdminDashboard() {
     }
   };
 
+  const handleInlineSortOrderSave = async (product: AdminProduct) => {
+    const raw = inlineSortOrders[product.id];
+    if (raw === undefined) return;
+    const trimmed = raw.trim();
+    const nextOrder = Math.round(Number(trimmed));
+    if (!trimmed || !Number.isFinite(nextOrder) || nextOrder < 1) {
+      showToast('error', 'رقم الترتيب لازم يكون 1 أو أكبر.');
+      setInlineSortOrders((prev) => {
+        const next = { ...prev };
+        delete next[product.id];
+        return next;
+      });
+      return;
+    }
+    if (nextOrder === product.sort_order) return;
+
+    try {
+      await adminFetch('/api/admin/products', {
+        method: 'PATCH',
+        body: JSON.stringify({ id: product.id, patch: { sort_order: nextOrder } }),
+      });
+      showToast('success', `تم تعديل ترتيب ${product.name} إلى رقم ${nextOrder}.`);
+      await loadProducts();
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'تعذّر حفظ رقم الترتيب.');
+    }
+  };
+
+  const handleMoveProductOrder = async (index: number, direction: -1 | 1) => {
+    const targetIdx = index + direction;
+    if (targetIdx < 0 || targetIdx >= products.length) return;
+    const current = products[index];
+    const neighbor = products[targetIdx];
+    if (!current || !neighbor || current.catalog_group !== neighbor.catalog_group) return;
+
+    const currentOrder = current.sort_order > 0 ? current.sort_order : index + 1;
+    let neighborOrder = neighbor.sort_order > 0 ? neighbor.sort_order : targetIdx + 1;
+    if (currentOrder === neighborOrder) {
+      neighborOrder = direction < 0 ? Math.max(1, currentOrder - 1) : currentOrder + 1;
+    }
+
+    try {
+      await adminFetch('/api/admin/products', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          orders: [
+            { id: current.id, sort_order: neighborOrder },
+            { id: neighbor.id, sort_order: currentOrder },
+          ],
+        }),
+      });
+      await loadProducts();
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'تعذّر تغيير الترتيب.');
+    }
+  };
+
   const handleMoveProductCatalog = async (product: AdminProduct) => {
     const nextGroup = product.catalog_group === 2 ? 1 : 2;
     try {
@@ -368,14 +441,12 @@ export function AdminDashboard() {
         method: 'PATCH',
         body: JSON.stringify({ id: product.id, patch: { catalog_group: nextGroup } }),
       });
-      setProducts((prev) =>
-        prev.map((p) => (p.id === product.id ? { ...p, catalog_group: nextGroup } : p))
-      );
       showToast(
         'success',
-        `تم نقل ${product.id} إلى ${nextGroup === 1 ? 'الكتالوج الأساسي' : 'كتالوج الجملة'} فوراً.`
+        `تم نقل ${product.id} إلى آخر ${nextGroup === 1 ? 'الكتالوج الأساسي' : 'كتالوج الجملة'} فوراً.`
       );
       void loadStatus();
+      await loadProducts();
     } catch (err) {
       showToast('error', err instanceof Error ? err.message : 'تعذّر نقل المنتج.');
     }
@@ -1376,6 +1447,31 @@ export function AdminDashboard() {
                     ))}
                   </select>
 
+                  {/* Row View Density Switcher (Windows-style: Normal / Large / Extra Large) */}
+                  <div className="inline-flex items-center gap-1 rounded-lg bg-[#E2E8F0]/60 p-0.5 text-xs">
+                    <span className="px-2 text-[11px] font-bold text-[#596780]">حجم العرض:</span>
+                    {(
+                      [
+                        ['normal', 'عادي'],
+                        ['large', 'كبير'],
+                        ['xlarge', 'كبير جداً'],
+                      ] as const
+                    ).map(([val, lbl]) => (
+                      <button
+                        key={val}
+                        type="button"
+                        onClick={() => changeTableDensity(val)}
+                        className={`px-2.5 py-1.5 rounded-md font-bold transition-colors ${
+                          tableDensity === val
+                            ? 'bg-[#0A2540] text-white shadow-xs'
+                            : 'text-[#596780] hover:text-[#0A2540]'
+                        }`}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+
                   <span className="mr-auto text-xs text-[#596780] tabular-nums">
                     النتائج: <strong className="text-[#0A2540]">{productsTotal}</strong>
                   </span>
@@ -1496,49 +1592,58 @@ export function AdminDashboard() {
                   tabIndex={0}
                   role="region"
                   aria-label="جدول المنتجات والأسعار"
-                  className="overflow-x-auto max-h-[65vh]"
+                  className="overflow-x-auto max-h-[75vh]"
                 >
                   <table className="w-full border-separate border-spacing-0 text-right">
-                    <thead className="sticky top-0 z-10 bg-[#F7F9FC] text-[11px] font-semibold text-[#596780]">
+                    <thead className="sticky top-0 z-10 bg-[#F7F9FC] text-xs font-bold text-[#596780]">
                       <tr>
-                        <th className="py-2.5 px-3 border-b border-[#E3E8EE] w-10">
+                        <th className="py-3 px-3 border-b border-[#E3E8EE] w-10">
                           <input
                             type="checkbox"
                             checked={allVisibleSelected}
                             onChange={toggleSelectAllVisible}
                             aria-label="تحديد كل الظاهر"
-                            className="rounded border-[#CBD5E1]"
+                            className="rounded border-[#CBD5E1] w-4 h-4"
                           />
                         </th>
-                        <th className="py-2.5 px-3 border-b border-[#E3E8EE]">المنتج</th>
-                        <th className="py-2.5 px-3 border-b border-[#E3E8EE]">القسم</th>
-                        <th className="py-2.5 px-3 border-b border-[#E3E8EE] w-32">
+                        <th className="py-3 px-3 border-b border-[#E3E8EE] w-28"># الترتيب</th>
+                        <th className="py-3 px-3 border-b border-[#E3E8EE]">المنتج</th>
+                        <th className="py-3 px-3 border-b border-[#E3E8EE]">القسم</th>
+                        <th className="py-3 px-3 border-b border-[#E3E8EE] w-36">
                           <span className="inline-flex items-center gap-1">
                             السعر (<SarSymbol />)
                           </span>
                         </th>
-                        <th className="py-2.5 px-3 border-b border-[#E3E8EE] w-28">النشر</th>
-                        <th className="py-2.5 px-3 border-b border-[#E3E8EE] w-28">الطباعة</th>
-                        <th className="py-2.5 px-3 border-b border-[#E3E8EE] w-24">الكوبونات</th>
-                        <th className="py-2.5 px-3 border-b border-[#E3E8EE] w-20">إجراء</th>
+                        <th className="py-3 px-3 border-b border-[#E3E8EE] w-28">النشر</th>
+                        <th className="py-3 px-3 border-b border-[#E3E8EE] w-28">الطباعة</th>
+                        <th className="py-3 px-3 border-b border-[#E3E8EE] w-24">الكوبونات</th>
+                        <th className="py-3 px-3 border-b border-[#E3E8EE] w-24">إجراء</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#F1F5F9] text-xs">
+                    <tbody
+                      className={`divide-y divide-[#F1F5F9] ${
+                        tableDensity === 'xlarge'
+                          ? 'text-base'
+                          : tableDensity === 'large'
+                            ? 'text-sm'
+                            : 'text-xs'
+                      }`}
+                    >
                       {productsLoading ? (
                         <tr>
-                          <td colSpan={8} className="py-12 text-center text-[#596780]">
+                          <td colSpan={9} className="py-12 text-center text-[#596780]">
                             <Loader2 className="w-5 h-5 animate-spin mx-auto mb-2" />
                             جاري تحميل المنتجات...
                           </td>
                         </tr>
                       ) : products.length === 0 ? (
                         <tr>
-                          <td colSpan={8} className="py-12 text-center text-[#596780]">
+                          <td colSpan={9} className="py-12 text-center text-[#596780]">
                             لا توجد منتجات مطابقة للبحث أو الفلتر.
                           </td>
                         </tr>
                       ) : (
-                        products.map((p) => {
+                        products.map((p, idx) => {
                           const checked = selectedIds.includes(p.id);
                           const priceDraft =
                             inlinePrices[p.id] !== undefined
@@ -1546,32 +1651,112 @@ export function AdminDashboard() {
                               : p.base_price !== null && p.base_price > 0
                                 ? String(p.base_price)
                                 : '';
+                          const sortDraft =
+                            inlineSortOrders[p.id] !== undefined
+                              ? inlineSortOrders[p.id]
+                              : String(p.sort_order > 0 ? p.sort_order : idx + 1);
+                          const optionPriceCount = p.option_prices ? Object.keys(p.option_prices).length : 0;
+
+                          const cellPad =
+                            tableDensity === 'xlarge'
+                              ? 'py-5 px-3.5'
+                              : tableDensity === 'large'
+                                ? 'py-4 px-3'
+                                : 'py-2.5 px-3';
+                          const imgSize =
+                            tableDensity === 'xlarge'
+                              ? 'w-24 h-24 rounded-xl'
+                              : tableDensity === 'large'
+                                ? 'w-16 h-16 rounded-xl'
+                                : 'w-10 h-10 rounded-lg';
+                          const titleClass =
+                            tableDensity === 'xlarge'
+                              ? 'text-base font-bold leading-snug'
+                              : tableDensity === 'large'
+                                ? 'text-sm font-bold leading-snug'
+                                : 'text-xs font-semibold';
+                          const inputClass =
+                            tableDensity === 'xlarge'
+                              ? 'px-3 py-2 text-base font-bold'
+                              : tableDensity === 'large'
+                                ? 'px-2.5 py-1.5 text-sm font-semibold'
+                                : 'px-2 py-1 text-xs';
 
                           return (
                             <tr
                               key={p.id}
                               className={`hover:bg-[#F7F9FC] transition-colors ${checked ? 'bg-[#FFF3EB]/40' : ''} ${!p.active ? 'opacity-65 bg-[#F8FAFC]' : ''}`}
                             >
-                              <td className="py-2.5 px-3 border-b border-[#F1F5F9]">
+                              <td className={`${cellPad} border-b border-[#F1F5F9]`}>
                                 <input
                                   type="checkbox"
                                   checked={checked}
                                   onChange={() => toggleSelectOne(p.id)}
                                   aria-label={`تحديد ${p.name}`}
-                                  className="rounded border-[#CBD5E1]"
+                                  className="rounded border-[#CBD5E1] w-4 h-4"
                                 />
                               </td>
-                              <td className="py-2.5 px-3 border-b border-[#F1F5F9]">
-                                <div className="flex items-center gap-3 min-w-[220px]">
+                              <td className={`${cellPad} border-b border-[#F1F5F9]`}>
+                                <div className="flex items-center gap-1.5">
+                                  <input
+                                    type="number"
+                                    min="1"
+                                    step="1"
+                                    dir="ltr"
+                                    value={sortDraft}
+                                    onChange={(e) =>
+                                      setInlineSortOrders((prev) => ({ ...prev, [p.id]: e.target.value }))
+                                    }
+                                    onBlur={() => void handleInlineSortOrderSave(p)}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+                                    }}
+                                    aria-label={`رقم ترتيب ${p.name}`}
+                                    className={`w-16 rounded-lg border border-[#CBD5E1] hover:border-[#0A2540] focus:border-[#E86011] bg-white font-mono text-center focus:outline-none ${inputClass}`}
+                                  />
+                                  <div className="flex flex-col gap-0.5">
+                                    <button
+                                      type="button"
+                                      disabled={idx === 0 || products[idx - 1]?.catalog_group !== p.catalog_group}
+                                      onClick={() => void handleMoveProductOrder(idx, -1)}
+                                      title="رفع صف للأعلى"
+                                      className="p-1 rounded border border-[#E3E8EE] bg-white hover:bg-[#F1F5F9] disabled:opacity-30 text-[#0A2540]"
+                                    >
+                                      <ArrowUp className="w-3 h-3" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={idx === products.length - 1 || products[idx + 1]?.catalog_group !== p.catalog_group}
+                                      onClick={() => void handleMoveProductOrder(idx, 1)}
+                                      title="إنزال صف للأسفل"
+                                      className="p-1 rounded border border-[#E3E8EE] bg-white hover:bg-[#F1F5F9] disabled:opacity-30 text-[#0A2540]"
+                                    >
+                                      <ArrowDown className="w-3 h-3" />
+                                    </button>
+                                  </div>
+                                </div>
+                              </td>
+                              <td className={`${cellPad} border-b border-[#F1F5F9]`}>
+                                <div className="flex items-center gap-3.5 min-w-[260px]">
                                   {p.main_image ? (
-                                    <img
-                                      src={p.main_image}
-                                      alt={p.name}
-                                      loading="lazy"
-                                      className="w-10 h-10 rounded-lg object-cover border border-[#E3E8EE] bg-white shrink-0"
-                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setEditingProduct(p);
+                                        setProductDrawerOpen(true);
+                                      }}
+                                      className="shrink-0 group"
+                                      title="اضغط لفتح نافذة تعديل المنتج"
+                                    >
+                                      <img
+                                        src={p.main_image}
+                                        alt={p.name}
+                                        loading="lazy"
+                                        className={`${imgSize} object-cover border border-[#E3E8EE] bg-white group-hover:ring-2 group-hover:ring-[#E86011]/40 transition-all`}
+                                      />
+                                    </button>
                                   ) : (
-                                    <div className="w-10 h-10 rounded-lg bg-[#F1F5F9] shrink-0" />
+                                    <div className={`${imgSize} bg-[#F1F5F9] shrink-0`} />
                                   )}
                                   <div className="min-w-0">
                                     <button
@@ -1580,78 +1765,92 @@ export function AdminDashboard() {
                                         setEditingProduct(p);
                                         setProductDrawerOpen(true);
                                       }}
-                                      className="font-semibold text-[#0A2540] hover:text-[#E86011] text-start line-clamp-1"
+                                      className={`${titleClass} text-[#0A2540] hover:text-[#E86011] text-start line-clamp-2`}
                                     >
                                       {p.name}
                                     </button>
-                                    <div className="flex items-center gap-2 mt-0.5">
-                                      <span className="text-[11px] font-mono text-[#596780]">{p.id}</span>
+                                    <div className="flex items-center gap-2 mt-1">
+                                      <span className="text-xs font-mono text-[#596780]">{p.id}</span>
                                       <button
                                         type="button"
                                         onClick={() => void handleMoveProductCatalog(p)}
-                                        title={`اضغط لنقل المنتج إلى ${p.catalog_group === 2 ? 'الكتالوج الأساسي' : 'كتالوج الجملة'}`}
-                                        className={`inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded border transition-colors ${
+                                        title={`اضغط لنقل المنتج إلى آخر ${p.catalog_group === 2 ? 'الكتالوج الأساسي' : 'كتالوج الجملة'}`}
+                                        className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded border transition-colors ${
                                           p.catalog_group === 2
                                             ? 'bg-[#FFF3EB] text-[#C2410C] border-[#FED7AA] hover:bg-[#FFEDD5]'
                                             : 'bg-[#F1F5F9] text-[#475569] border-[#E2E8F0] hover:bg-[#E2E8F0]'
                                         }`}
                                       >
                                         {p.catalog_group === 2 ? 'جملة' : 'أساسي'}
-                                        <ArrowLeftRight className="w-2.5 h-2.5 opacity-75" />
+                                        <ArrowLeftRight className="w-3 h-3 opacity-75" />
                                       </button>
                                     </div>
                                   </div>
                                 </div>
                               </td>
-                              <td className="py-2.5 px-3 border-b border-[#F1F5F9] whitespace-nowrap">
+                              <td className={`${cellPad} border-b border-[#F1F5F9] whitespace-nowrap`}>
                                 <StripeBadge tone="neutral">{p.category || '—'}</StripeBadge>
                               </td>
-                              <td className="py-2.5 px-3 border-b border-[#F1F5F9]">
-                                <input
-                                  type="number"
-                                  step="0.01"
-                                  min="0"
-                                  value={priceDraft}
-                                  placeholder="واتساب"
-                                  dir="ltr"
-                                  onChange={(e) =>
-                                    setInlinePrices((prev) => ({ ...prev, [p.id]: e.target.value }))
-                                  }
-                                  onBlur={() => void handleInlinePriceSave(p)}
-                                  onKeyDown={(e) => {
-                                    if (e.key === 'Enter') {
-                                      (e.target as HTMLInputElement).blur();
+                              <td className={`${cellPad} border-b border-[#F1F5F9]`}>
+                                <div className="space-y-1">
+                                  <input
+                                    type="number"
+                                    step="0.01"
+                                    min="0"
+                                    value={priceDraft}
+                                    placeholder="واتساب"
+                                    dir="ltr"
+                                    onChange={(e) =>
+                                      setInlinePrices((prev) => ({ ...prev, [p.id]: e.target.value }))
                                     }
-                                  }}
-                                  aria-label={`سعر ${p.name}`}
-                                  className="w-24 rounded-md border border-[#E3E8EE] hover:border-[#94A3B8] focus:border-[#0A2540] bg-white px-2 py-1 text-xs font-mono text-left focus:outline-none"
-                                />
+                                    onBlur={() => void handleInlinePriceSave(p)}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter') {
+                                        (e.target as HTMLInputElement).blur();
+                                      }
+                                    }}
+                                    aria-label={`سعر ${p.name}`}
+                                    className={`w-28 rounded-lg border border-[#CBD5E1] hover:border-[#94A3B8] focus:border-[#0A2540] bg-white font-mono text-left focus:outline-none ${inputClass}`}
+                                  />
+                                  {optionPriceCount > 0 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setEditingProduct(p);
+                                        setProductDrawerOpen(true);
+                                      }}
+                                      className="block text-[11px] font-bold text-[#E86011] hover:underline"
+                                    >
+                                      +{optionPriceCount} أسعار خيارات
+                                    </button>
+                                  )}
+                                </div>
                               </td>
-                              <td className="py-2.5 px-3 border-b border-[#F1F5F9]">
+                              <td className={`${cellPad} border-b border-[#F1F5F9]`}>
                                 <div className="flex items-center gap-2">
                                   <StripeSwitch
                                     checked={p.active}
                                     onChange={(next) => void handleToggleProductFlag(p, 'active', next)}
                                     label={`حالة نشر ${p.name}`}
                                   />
-                                  <span className={`text-[11px] font-medium ${p.active ? 'text-[#047857]' : 'text-[#64748B]'}`}>
+                                  <span className={`text-xs font-semibold ${p.active ? 'text-[#047857]' : 'text-[#64748B]'}`}>
                                     {p.active ? 'منشور' : 'مسودة'}
                                   </span>
                                 </div>
                               </td>
-                              <td className="py-2.5 px-3 border-b border-[#F1F5F9]">
+                              <td className={`${cellPad} border-b border-[#F1F5F9]`}>
                                 <div className="flex items-center gap-2">
                                   <StripeSwitch
                                     checked={p.printable}
                                     onChange={(next) => void handleToggleProductFlag(p, 'printable', next)}
                                     label={`تفعيل الطباعة لـ ${p.name}`}
                                   />
-                                  <span className="text-[11px] text-[#596780]">
+                                  <span className="text-xs text-[#596780]">
                                     {p.printable ? 'يقبل' : 'بدون'}
                                   </span>
                                 </div>
                               </td>
-                              <td className="py-2.5 px-3 border-b border-[#F1F5F9]">
+                              <td className={`${cellPad} border-b border-[#F1F5F9]`}>
                                 <button
                                   type="button"
                                   onClick={() =>

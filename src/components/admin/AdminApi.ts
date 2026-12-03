@@ -37,8 +37,11 @@ export interface AdminProduct {
   coupon_excluded: boolean;
   main_image: string;
   additional_images: string[];
+  options?: Record<string, string[]>;
+  option_prices?: Record<string, number>;
   model_3d: string;
   active: boolean;
+  sort_order: number;
   updated_at?: string;
 }
 
@@ -252,7 +255,7 @@ export async function seedCatalogsIntoD1(
         main_image: p.main_image || '',
         additional_images: p.additional_images || [],
         model_3d: p.model_3d || '',
-        sort_order: idx,
+        sort_order: idx + 1,
       });
     });
   };

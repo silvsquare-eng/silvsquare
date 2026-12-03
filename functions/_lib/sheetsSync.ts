@@ -228,7 +228,7 @@ function mapSheetRows(rows: Record<string, string>[], defaultGroup: 1 | 2): Pars
       main_image: mainImage,
       additional_images: Array.from(extraSet),
       model_3d: (row.model_3d || '').trim(),
-      sort_order: idx,
+      sort_order: idx + 1,
     });
   });
 
@@ -277,7 +277,7 @@ export async function syncAllSheetsToD1(
     main_image = CASE WHEN excluded.main_image != '' THEN excluded.main_image ELSE products.main_image END,
     additional_images = excluded.additional_images,
     model_3d = excluded.model_3d,
-    sort_order = excluded.sort_order,
+    sort_order = CASE WHEN products.sort_order_override = 1 THEN products.sort_order ELSE excluded.sort_order END,
     updated_at = datetime('now')`;
 
   const BATCH_SIZE = 50;

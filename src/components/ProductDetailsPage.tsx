@@ -236,10 +236,31 @@ export function ProductDetailsPage({
         ? (lang === "en" ? "Custom Logo Printing" : "طباعة شعار خاص")
         : (lang === "en" ? "Plain (No Print)" : "سادة بدون طباعة");
 
-    const unitPrice =
+    const baseUnitPrice =
       liveOv && liveOv.p !== undefined
         ? (typeof liveOv.p === "number" && liveOv.p > 0 ? liveOv.p : null)
         : parsePrice(product.base_price);
+
+    // Resolve per-option price if the admin assigned a specific price for any selected option value
+    const optionPricesMap = liveOv?.op || {};
+    const resolveOptionPrice = (optKey: string, optVal: string): number | null => {
+      if (!optVal) return null;
+      const compositeKey = `${optKey}: ${optVal}`;
+      const direct = optionPricesMap[compositeKey] ?? optionPricesMap[optVal];
+      if (typeof direct === "number" && Number.isFinite(direct) && direct > 0) return direct;
+      return null;
+    };
+
+    let matchedOptionPrice: number | null = null;
+    for (const [optKey, optVal] of Object.entries(selectedOptions)) {
+      const p = resolveOptionPrice(optKey, optVal);
+      if (p !== null) {
+        matchedOptionPrice = p;
+        break;
+      }
+    }
+
+    const unitPrice = matchedOptionPrice ?? baseUnitPrice;
 
     const activePromo = resolveBestPromotionForItem(
       {
@@ -712,11 +733,16 @@ export function ProductDetailsPage({
                                                         value={selectedOptions[key] || ""}
                                                         onChange={(e) => handleOptionChange(key, e.target.value)}
                                                       >
-                                                        {values.map((v) => (
-                                                          <option key={v} value={v}>
-                                                            {v}
-                                                          </option>
-                                                        ))}
+                                                        {values.map((v) => {
+                                                          const optP = resolveOptionPrice(key, v);
+                                                          return (
+                                                            <option key={v} value={v}>
+                                                              {optP !== null
+                                                                ? `${v} — ${formatSAR(optP, lang)}`
+                                                                : v}
+                                                            </option>
+                                                          );
+                                                        })}
                                                       </select>
                                                   </div>
                                                 );
