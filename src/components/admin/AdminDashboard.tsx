@@ -633,17 +633,17 @@ export function AdminDashboard() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            {status?.accessEmail ? (
+            {status?.accessEmail || status?.protectedByAccess ? (
               <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-medium text-[#047857] bg-[#ECFDF5] border border-[#A7F3D0] px-2.5 py-1 rounded-lg">
                 <ShieldCheck className="w-3.5 h-3.5" />
-                {status.accessEmail}
+                {status.accessEmail || 'محمي بـ Cloudflare Access'}
               </span>
-            ) : (
+            ) : status ? (
               <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-medium text-[#B45309] bg-[#FFFBEB] border border-[#FDE68A] px-2.5 py-1 rounded-lg">
                 <AlertTriangle className="w-3.5 h-3.5" />
                 فعّل Cloudflare Access على /admin
               </span>
-            )}
+            ) : null}
           </div>
         </header>
 

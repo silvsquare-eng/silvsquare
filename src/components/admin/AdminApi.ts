@@ -3,6 +3,7 @@ export interface AdminStatus {
   dbBound: boolean;
   initialized: boolean;
   accessEmail: string | null;
+  protectedByAccess?: boolean;
   hasAdminSecret: boolean;
   counts: {
     totalProducts: number;

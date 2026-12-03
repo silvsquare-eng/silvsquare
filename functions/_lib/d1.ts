@@ -117,6 +117,44 @@ export async function ensureD1Schema(db: D1Database): Promise<void> {
 }
 
 /**
+ * Extracts Cloudflare Access identity from standard Cloudflare Access headers / JWT cookie.
+ */
+export function getCfAccessInfo(request: Request): { protectedByAccess: boolean; email: string | null } {
+  const headerEmail = (request.headers.get('Cf-Access-Authenticated-User-Email') || '').trim();
+  if (headerEmail) {
+    return { protectedByAccess: true, email: headerEmail };
+  }
+
+  let jwt = (request.headers.get('Cf-Access-Jwt-Assertion') || '').trim();
+  if (!jwt) {
+    const cookie = request.headers.get('Cookie') || '';
+    const match = cookie.match(/(?:^|;\s*)CF_Authorization=([^;]+)/);
+    if (match) jwt = match[1].trim();
+  }
+
+  if (!jwt) {
+    return { protectedByAccess: false, email: null };
+  }
+
+  try {
+    const parts = jwt.split('.');
+    if (parts.length >= 2) {
+      const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+      const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+      const payload = JSON.parse(atob(padded)) as { email?: string; sub?: string };
+      return {
+        protectedByAccess: true,
+        email: (payload.email || '').trim() || null,
+      };
+    }
+  } catch {
+    // ignore malformed token
+  }
+
+  return { protectedByAccess: true, email: null };
+}
+
+/**
  * Constant-time string comparison using Web Crypto subtle digest (workers-best-practices).
  */
 export async function timingSafeEqual(a: string, b: string): Promise<boolean> {

@@ -1,9 +1,11 @@
-import { ensureD1Schema, getDb, jsonResponse, type PagesContext } from '../../_lib/d1';
+import { ensureD1Schema, getCfAccessInfo, getDb, jsonResponse, type PagesContext } from '../../_lib/d1';
 
 export async function onRequestGet(context: PagesContext): Promise<Response> {
   const { env, request } = context;
   const db = getDb(env);
-  const accessEmail = request.headers.get('Cf-Access-Authenticated-User-Email') || null;
+  const accessInfo = getCfAccessInfo(request);
+  const accessEmail = accessInfo.email;
+  const protectedByAccess = accessInfo.protectedByAccess;
   const hasAdminSecret = Boolean((env.ADMIN_API_SECRET || '').trim());
 
   if (!db) {
@@ -12,6 +14,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
       dbBound: false,
       initialized: false,
       accessEmail,
+      protectedByAccess,
       hasAdminSecret,
       counts: {
         totalProducts: 0,
@@ -59,6 +62,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
       dbBound: true,
       initialized: totalProducts > 0,
       accessEmail,
+      protectedByAccess,
       hasAdminSecret,
       counts: {
         totalProducts,
