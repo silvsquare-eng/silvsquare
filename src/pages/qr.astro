@@ -32,6 +32,7 @@ const siteOrigin = Astro.site ? Astro.site.origin : 'https://catalog.silvsquare.
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>شركة المربع الفضي للتعبئة والتغليف | تواصل سريع</title>
   <meta name="description" content="صفحة تواصل سريعة لشركة المربع الفضي للتعبئة والتغليف وفريق المبيعات والإدارة." />
+  <link rel="canonical" href={`${siteOrigin}/qr/`} />
 
   <link rel="icon" href="/logo.jpg" type="image/jpeg" />
   <link rel="apple-touch-icon" href="/logo.jpg" />
@@ -613,6 +614,17 @@ const siteOrigin = Astro.site ? Astro.site.origin : 'https://catalog.silvsquare.
           salesSection.style.display = shouldShowSales ? '' : 'none';
         }
 
+        var isQrSubdomain = window.location.hostname.toLowerCase().indexOf('qr.') === 0;
+        var catalogOrigin = isQrSubdomain ? 'https://catalog.silvsquare.com' : '';
+        var catBtnDefault = document.getElementById('catalog-link-btn');
+        var webBtnDefault = document.getElementById('website-link-btn');
+        if (isQrSubdomain) {
+          if (catBtnDefault && !matched) catBtnDefault.href = catalogOrigin + '/catalog/';
+          if (webBtnDefault && !matched && (webBtnDefault.getAttribute('href') === '/' || !webBtnDefault.getAttribute('href'))) {
+            webBtnDefault.href = catalogOrigin + '/';
+          }
+        }
+
         var stickySales = document.getElementById('sticky-sales-btn');
         if (matched) {
           if (stickySales) stickySales.href = 'https://wa.me/' + matched.phone;
@@ -620,10 +632,8 @@ const siteOrigin = Astro.site ? Astro.site.origin : 'https://catalog.silvsquare.
             localStorage.setItem('sales_rep', matched.id);
           } catch (e) {}
           var encodedRep = encodeURIComponent(matched.id);
-          var catBtn = document.getElementById('catalog-link-btn');
-          if (catBtn) catBtn.href = '/catalog?rep=' + encodedRep;
-          var webBtn = document.getElementById('website-link-btn');
-          if (webBtn) webBtn.href = '/?rep=' + encodedRep;
+          if (catBtnDefault) catBtnDefault.href = catalogOrigin + '/catalog/?rep=' + encodedRep;
+          if (webBtnDefault) webBtnDefault.href = catalogOrigin + '/?rep=' + encodedRep;
         } else if (stickySales && cardsToRender.length > 0) {
           stickySales.href = 'https://wa.me/' + cardsToRender[0].phone;
         }
@@ -669,7 +679,7 @@ const siteOrigin = Astro.site ? Astro.site.origin : 'https://catalog.silvsquare.
             } else if (entry && entry.phone) {
               mergedMap[key] = {
                 id: slug,
-                name: entry.name || 'فريق المبيعات',
+                name: entry.qrName || entry.name || 'فريق المبيعات',
                 role: entry.qrRole || 'مستشار المبيعات',
                 phone: normalizePhone(entry.phone),
                 showInQr: entry.showInQr !== false,

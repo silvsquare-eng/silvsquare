@@ -107,6 +107,7 @@ export function AdminDashboard() {
   const [reps, setReps] = useState<AdminRep[]>([]);
   const [repsLoading, setRepsLoading] = useState(false);
   const [qrSaving, setQrSaving] = useState(false);
+  const [inlineRepQrEdits, setInlineRepQrEdits] = useState<Record<string, { qrName: string; qrRole: string }>>({});
   const repsSeedAttemptedRef = useRef(false);
 
   // Settings state
@@ -453,6 +454,32 @@ export function AdminDashboard() {
       void loadStatus();
     } catch (err) {
       showToast('error', err instanceof Error ? err.message : 'تعذّر تحديث العرض.');
+    }
+  };
+
+  const handleSaveInlineRepQr = async (rep: AdminRep) => {
+    const draft = inlineRepQrEdits[rep.slug];
+    if (!draft) return;
+    const nextQrName = draft.qrName.trim();
+    const nextQrRole = draft.qrRole.trim() || 'مستشار المبيعات';
+    if (nextQrName === (rep.qrName || '') && nextQrRole === (rep.qrRole || 'مستشار المبيعات')) return;
+
+    try {
+      await adminFetch('/api/admin/reps', {
+        method: 'POST',
+        body: JSON.stringify({ ...rep, qrName: nextQrName, qrRole: nextQrRole }),
+      });
+      setReps((prev) =>
+        prev.map((r) => (r.slug === rep.slug ? { ...r, qrName: nextQrName, qrRole: nextQrRole } : r))
+      );
+      setInlineRepQrEdits((prev) => {
+        const next = { ...prev };
+        delete next[rep.slug];
+        return next;
+      });
+      showToast('success', `تم حفظ الاسم الظاهر في الباركود للمندوب ${rep.name || rep.slug}.`);
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'تعذّر حفظ الاسم في الباركود.');
     }
   };
 
@@ -2314,63 +2341,135 @@ export function AdminDashboard() {
                       <div className="divide-y divide-[#F1F5F9]">
                         {[...reps]
                           .sort((a, b) => (a.qrOrder - b.qrOrder) || a.slug.localeCompare(b.slug))
-                          .map((r, idx, arr) => (
-                            <div key={r.slug} className="py-3 flex items-center justify-between gap-2">
-                              <div className="flex items-center gap-2 min-w-0">
-                                <div className="flex flex-col gap-0.5 shrink-0">
-                                  <button
-                                    type="button"
-                                    disabled={idx === 0}
-                                    onClick={() => void handleMoveRepQrOrder(r, 'up')}
-                                    aria-label="تحريك لأعلى"
-                                    className="p-0.5 rounded hover:bg-[#F1F5F9] disabled:opacity-30 text-[#596780]"
-                                  >
-                                    <ArrowUp className="w-3 h-3" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    disabled={idx === arr.length - 1}
-                                    onClick={() => void handleMoveRepQrOrder(r, 'down')}
-                                    aria-label="تحريك لأسفل"
-                                    className="p-0.5 rounded hover:bg-[#F1F5F9] disabled:opacity-30 text-[#596780]"
-                                  >
-                                    <ArrowDown className="w-3 h-3" />
-                                  </button>
-                                </div>
-                                <div className="min-w-0">
-                                  <div className="flex items-center gap-1.5 flex-wrap">
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setEditingRep(r);
-                                        setRepDrawerOpen(true);
-                                      }}
-                                      className="text-xs font-bold text-[#0A2540] hover:text-[#E86011] truncate"
-                                    >
-                                      {r.name || r.slug}
-                                    </button>
-                                    {!r.active ? (
-                                      <StripeBadge tone="neutral">موقّف</StripeBadge>
-                                    ) : r.showInQr ? (
-                                      <StripeBadge tone="success">ظاهر</StripeBadge>
-                                    ) : (
-                                      <StripeBadge tone="warning">مفعّل بدون باركود</StripeBadge>
-                                    )}
+                          .map((r, idx, arr) => {
+                            const draft = inlineRepQrEdits[r.slug];
+                            const currentQrName = draft ? draft.qrName : (r.qrName || r.name || 'فريق المبيعات');
+                            const currentQrRole = draft ? draft.qrRole : (r.qrRole || 'مستشار المبيعات');
+                            const isDirty = Boolean(
+                              draft &&
+                                (draft.qrName.trim() !== (r.qrName || '') ||
+                                  (draft.qrRole.trim() || 'مستشار المبيعات') !== (r.qrRole || 'مستشار المبيعات'))
+                            );
+                            return (
+                              <div key={r.slug} className="py-3 space-y-2">
+                                <div className="flex items-center justify-between gap-2">
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <div className="flex flex-col gap-0.5 shrink-0">
+                                      <button
+                                        type="button"
+                                        disabled={idx === 0}
+                                        onClick={() => void handleMoveRepQrOrder(r, 'up')}
+                                        aria-label="تحريك لأعلى"
+                                        className="p-0.5 rounded hover:bg-[#F1F5F9] disabled:opacity-30 text-[#596780]"
+                                      >
+                                        <ArrowUp className="w-3 h-3" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={idx === arr.length - 1}
+                                        onClick={() => void handleMoveRepQrOrder(r, 'down')}
+                                        aria-label="تحريك لأسفل"
+                                        className="p-0.5 rounded hover:bg-[#F1F5F9] disabled:opacity-30 text-[#596780]"
+                                      >
+                                        <ArrowDown className="w-3 h-3" />
+                                      </button>
+                                    </div>
+                                    <div className="min-w-0">
+                                      <div className="flex items-center gap-1.5 flex-wrap">
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setEditingRep(r);
+                                            setRepDrawerOpen(true);
+                                          }}
+                                          className="text-xs font-bold text-[#0A2540] hover:text-[#E86011] truncate"
+                                        >
+                                          {r.name || r.slug}
+                                        </button>
+                                        {!r.active ? (
+                                          <StripeBadge tone="neutral">موقّف</StripeBadge>
+                                        ) : r.showInQr ? (
+                                          <StripeBadge tone="success">ظاهر</StripeBadge>
+                                        ) : (
+                                          <StripeBadge tone="warning">مفعّل بدون باركود</StripeBadge>
+                                        )}
+                                      </div>
+                                      <p className="text-[11px] font-mono text-[#596780] truncate">
+                                        ?rep={r.slug} • +{r.phone}
+                                      </p>
+                                    </div>
                                   </div>
-                                  <p className="text-[11px] text-[#596780] truncate">
-                                    {r.qrRole || 'مستشار المبيعات'} • <span className="font-mono">+{r.phone}</span>
-                                  </p>
+
+                                  <StripeSwitch
+                                    checked={r.active && r.showInQr}
+                                    disabled={!r.active}
+                                    onChange={(next) => void handleToggleRepShowInQr(r, next)}
+                                    label={`ظهور ${r.name || r.slug} في الباركود`}
+                                  />
+                                </div>
+
+                                {/* Inline editable QR display name & role */}
+                                <div className="grid grid-cols-12 gap-1.5 pr-6">
+                                  <input
+                                    type="text"
+                                    value={currentQrName}
+                                    onChange={(e) =>
+                                      setInlineRepQrEdits((prev) => ({
+                                        ...prev,
+                                        [r.slug]: {
+                                          qrName: e.target.value,
+                                          qrRole: prev[r.slug]?.qrRole ?? (r.qrRole || 'مستشار المبيعات'),
+                                        },
+                                      }))
+                                    }
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter') {
+                                        e.preventDefault();
+                                        void handleSaveInlineRepQr(r);
+                                      }
+                                    }}
+                                    placeholder="الاسم الظاهر في الباركود"
+                                    aria-label={`الاسم الظاهر في الباركود لـ ${r.slug}`}
+                                    className="col-span-6 rounded-md border border-[#E3E8EE] bg-[#F7F9FC] focus:bg-white px-2 py-1 text-[11px] font-semibold text-[#0A2540] focus:outline-none focus:border-[#0A2540]"
+                                  />
+                                  <input
+                                    type="text"
+                                    value={currentQrRole}
+                                    onChange={(e) =>
+                                      setInlineRepQrEdits((prev) => ({
+                                        ...prev,
+                                        [r.slug]: {
+                                          qrName: prev[r.slug]?.qrName ?? (r.qrName || r.name || 'فريق المبيعات'),
+                                          qrRole: e.target.value,
+                                        },
+                                      }))
+                                    }
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter') {
+                                        e.preventDefault();
+                                        void handleSaveInlineRepQr(r);
+                                      }
+                                    }}
+                                    placeholder="المسمى"
+                                    aria-label={`المسمى في الباركود لـ ${r.slug}`}
+                                    className="col-span-4 rounded-md border border-[#E3E8EE] bg-[#F7F9FC] focus:bg-white px-2 py-1 text-[11px] text-[#596780] focus:outline-none focus:border-[#0A2540]"
+                                  />
+                                  <button
+                                    type="button"
+                                    disabled={!isDirty}
+                                    onClick={() => void handleSaveInlineRepQr(r)}
+                                    className={`col-span-2 rounded-md text-[11px] font-bold transition-colors ${
+                                      isDirty
+                                        ? 'bg-[#0A2540] hover:bg-[#1A365D] text-white'
+                                        : 'bg-[#F1F5F9] text-[#94A3B8] cursor-default'
+                                    }`}
+                                  >
+                                    حفظ
+                                  </button>
                                 </div>
                               </div>
-
-                              <StripeSwitch
-                                checked={r.active && r.showInQr}
-                                disabled={!r.active}
-                                onChange={(next) => void handleToggleRepShowInQr(r, next)}
-                                label={`ظهور ${r.name || r.slug} في الباركود`}
-                              />
-                            </div>
-                          ))}
+                            );
+                          })}
                       </div>
                     )}
 

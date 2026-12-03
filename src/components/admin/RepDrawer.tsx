@@ -21,6 +21,7 @@ export function RepDrawer({
   const [notes, setNotes] = useState('');
   const [active, setActive] = useState(true);
   const [showInQr, setShowInQr] = useState(true);
+  const [qrName, setQrName] = useState('');
   const [qrRole, setQrRole] = useState('مستشار المبيعات');
   const [qrOrder, setQrOrder] = useState('10');
   const [saving, setSaving] = useState(false);
@@ -38,6 +39,7 @@ export function RepDrawer({
       setNotes(rep.notes || '');
       setActive(rep.active);
       setShowInQr(rep.showInQr !== false);
+      setQrName(rep.qrName || '');
       setQrRole(rep.qrRole || 'مستشار المبيعات');
       setQrOrder(String(rep.qrOrder ?? 10));
     } else {
@@ -47,6 +49,7 @@ export function RepDrawer({
       setNotes('');
       setActive(true);
       setShowInQr(true);
+      setQrName('');
       setQrRole('مستشار المبيعات');
       setQrOrder('10');
     }
@@ -91,6 +94,7 @@ export function RepDrawer({
           phone: phone.trim(),
           active,
           showInQr,
+          qrName: qrName.trim(),
           qrRole: qrRole.trim() || 'مستشار المبيعات',
           qrOrder: Number(qrOrder) || 10,
           notes: notes.trim(),
@@ -236,26 +240,40 @@ export function RepDrawer({
             />
           </div>
 
-          <div className="grid grid-cols-3 gap-2.5 pt-2 border-t border-[#E3E8EE]">
-            <div className="col-span-2">
-              <label className="block text-[11px] font-semibold text-[#596780] mb-1">المسمى الوظيفي في صفحة الباركود</label>
+          <div className="space-y-2.5 pt-2 border-t border-[#E3E8EE]">
+            <div>
+              <label className="block text-[11px] font-semibold text-[#596780] mb-1">
+                الاسم الظاهر في صفحة الباركود <span className="font-normal">(لو فاضي يظهر اسم المندوب)</span>
+              </label>
               <input
                 type="text"
-                value={qrRole}
-                onChange={(e) => setQrRole(e.target.value)}
-                placeholder="مستشار المبيعات"
+                value={qrName}
+                onChange={(e) => setQrName(e.target.value)}
+                placeholder="مثال: فريق المبيعات أو أبو سلطان أو مبيعات الرياض"
                 className="w-full rounded-lg border border-[#E3E8EE] bg-white px-2.5 py-1.5 text-xs focus:outline-none focus:border-[#0A2540]"
               />
             </div>
-            <div>
-              <label className="block text-[11px] font-semibold text-[#596780] mb-1">الترتيب</label>
-              <input
-                type="number"
-                value={qrOrder}
-                onChange={(e) => setQrOrder(e.target.value)}
-                dir="ltr"
-                className="w-full rounded-lg border border-[#E3E8EE] bg-white px-2.5 py-1.5 text-xs font-mono text-left focus:outline-none focus:border-[#0A2540]"
-              />
+            <div className="grid grid-cols-3 gap-2.5">
+              <div className="col-span-2">
+                <label className="block text-[11px] font-semibold text-[#596780] mb-1">المسمى الوظيفي في صفحة الباركود</label>
+                <input
+                  type="text"
+                  value={qrRole}
+                  onChange={(e) => setQrRole(e.target.value)}
+                  placeholder="مستشار المبيعات"
+                  className="w-full rounded-lg border border-[#E3E8EE] bg-white px-2.5 py-1.5 text-xs focus:outline-none focus:border-[#0A2540]"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-[#596780] mb-1">الترتيب</label>
+                <input
+                  type="number"
+                  value={qrOrder}
+                  onChange={(e) => setQrOrder(e.target.value)}
+                  dir="ltr"
+                  className="w-full rounded-lg border border-[#E3E8EE] bg-white px-2.5 py-1.5 text-xs font-mono text-left focus:outline-none focus:border-[#0A2540]"
+                />
+              </div>
             </div>
           </div>
         </div>

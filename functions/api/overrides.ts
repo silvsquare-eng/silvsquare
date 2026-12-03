@@ -41,6 +41,7 @@ interface RepRow {
   phone: string;
   active: number;
   show_in_qr?: number;
+  qr_name?: string;
   qr_role?: string;
   qr_order?: number;
 }
@@ -112,7 +113,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
          WHERE active = 1
          ORDER BY priority ASC, updated_at DESC`
       ).all<PromotionRow>(),
-      db.prepare(`SELECT slug, name, phone, active, show_in_qr, qr_role, qr_order FROM reps ORDER BY qr_order ASC, slug ASC`).all<RepRow>(),
+      db.prepare(`SELECT slug, name, phone, active, show_in_qr, qr_name, qr_role, qr_order FROM reps ORDER BY qr_order ASC, slug ASC`).all<RepRow>(),
     ]);
 
     const products: Record<
@@ -208,7 +209,15 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
 
     const reps: Record<
       string,
-      { phone: string; name?: string; active: boolean; showInQr: boolean; qrRole?: string; qrOrder?: number }
+      {
+        phone: string;
+        name?: string;
+        active: boolean;
+        showInQr: boolean;
+        qrName?: string;
+        qrRole?: string;
+        qrOrder?: number;
+      }
     > = {};
     for (const r of repsRes.results || []) {
       if (!r.slug) continue;
@@ -217,6 +226,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
         ...(r.name ? { name: r.name } : {}),
         active: r.active !== 0,
         showInQr: r.show_in_qr !== 0,
+        ...(r.qr_name ? { qrName: r.qr_name } : {}),
         ...(r.qr_role ? { qrRole: r.qr_role } : {}),
         qrOrder: Number.isFinite(Number(r.qr_order)) ? Number(r.qr_order) : 10,
       };

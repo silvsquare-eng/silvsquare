@@ -130,6 +130,7 @@ export async function ensureD1Schema(db: D1Database): Promise<void> {
       phone TEXT NOT NULL,
       active INTEGER NOT NULL DEFAULT 1,
       show_in_qr INTEGER NOT NULL DEFAULT 1,
+      qr_name TEXT NOT NULL DEFAULT '',
       qr_role TEXT NOT NULL DEFAULT 'مستشار المبيعات',
       qr_order INTEGER NOT NULL DEFAULT 10,
       notes TEXT NOT NULL DEFAULT '',
@@ -145,6 +146,7 @@ export async function ensureD1Schema(db: D1Database): Promise<void> {
   const additiveAlters = [
     `ALTER TABLE products ADD COLUMN catalog_override INTEGER NOT NULL DEFAULT 0`,
     `ALTER TABLE reps ADD COLUMN show_in_qr INTEGER NOT NULL DEFAULT 1`,
+    `ALTER TABLE reps ADD COLUMN qr_name TEXT NOT NULL DEFAULT ''`,
     `ALTER TABLE reps ADD COLUMN qr_role TEXT NOT NULL DEFAULT 'مستشار المبيعات'`,
     `ALTER TABLE reps ADD COLUMN qr_order INTEGER NOT NULL DEFAULT 10`,
   ];

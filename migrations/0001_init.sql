@@ -83,6 +83,7 @@ CREATE TABLE IF NOT EXISTS reps (
   phone TEXT NOT NULL,
   active INTEGER NOT NULL DEFAULT 1,
   show_in_qr INTEGER NOT NULL DEFAULT 1,
+  qr_name TEXT NOT NULL DEFAULT '',
   qr_role TEXT NOT NULL DEFAULT 'مستشار المبيعات',
   qr_order INTEGER NOT NULL DEFAULT 10,
   notes TEXT NOT NULL DEFAULT '',

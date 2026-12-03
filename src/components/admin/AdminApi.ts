@@ -86,6 +86,7 @@ export interface AdminRep {
   phone: string;
   active: boolean;
   showInQr: boolean;
+  qrName: string;
   qrRole: string;
   qrOrder: number;
   notes: string;

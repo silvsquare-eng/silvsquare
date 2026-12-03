@@ -6,6 +6,7 @@ interface RepRow {
   phone: string;
   active: number;
   show_in_qr?: number;
+  qr_name?: string;
   qr_role?: string;
   qr_order?: number;
   notes: string;
@@ -41,6 +42,7 @@ function serializeRep(row: RepRow) {
     phone: row.phone,
     active: row.active !== 0,
     showInQr: row.show_in_qr !== 0,
+    qrName: row.qr_name || '',
     qrRole: row.qr_role || 'مستشار المبيعات',
     qrOrder: Number.isFinite(Number(row.qr_order)) ? Number(row.qr_order) : 10,
     notes: row.notes || '',
@@ -91,6 +93,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         phone: string;
         active?: boolean;
         showInQr?: boolean;
+        qrName?: string;
         qrRole?: string;
         qrOrder?: number;
         notes?: string;
@@ -100,6 +103,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       phone?: string;
       active?: boolean;
       showInQr?: boolean;
+      qrName?: string;
       qrRole?: string;
       qrOrder?: number;
       notes?: string;
@@ -118,8 +122,8 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         statements.push(
           db
             .prepare(
-              `INSERT INTO reps (slug, name, phone, active, show_in_qr, qr_role, qr_order, notes, updated_at)
-               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, datetime('now'))
+              `INSERT INTO reps (slug, name, phone, active, show_in_qr, qr_name, qr_role, qr_order, notes, updated_at)
+               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, datetime('now'))
                ON CONFLICT(slug) DO NOTHING`
             )
             .bind(
@@ -128,6 +132,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
               phone,
               item.active === false ? 0 : 1,
               defaultShowInQr,
+              String(item.qrName || 'فريق المبيعات').trim(),
               String(item.qrRole || 'مستشار المبيعات').trim() || 'مستشار المبيعات',
               Number.isFinite(Number(item.qrOrder)) ? Number(item.qrOrder) : idx * 10,
               String(item.notes || '').trim()
@@ -175,24 +180,26 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     const notes = String(body.notes || '').trim();
     const active = body.active === false ? 0 : 1;
     const showInQr = body.showInQr === false ? 0 : 1;
+    const qrName = String(body.qrName ?? '').trim();
     const qrRole = String(body.qrRole || '').trim() || 'مستشار المبيعات';
     const qrOrder = Number.isFinite(Number(body.qrOrder)) ? Math.round(Number(body.qrOrder)) : 10;
 
     await db
       .prepare(
-        `INSERT INTO reps (slug, name, phone, active, show_in_qr, qr_role, qr_order, notes, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, datetime('now'))
+        `INSERT INTO reps (slug, name, phone, active, show_in_qr, qr_name, qr_role, qr_order, notes, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, datetime('now'))
          ON CONFLICT(slug) DO UPDATE SET
            name = excluded.name,
            phone = excluded.phone,
            active = excluded.active,
            show_in_qr = excluded.show_in_qr,
+           qr_name = excluded.qr_name,
            qr_role = excluded.qr_role,
            qr_order = excluded.qr_order,
            notes = excluded.notes,
            updated_at = datetime('now')`
       )
-      .bind(slug, name, phone, active, showInQr, qrRole, qrOrder, notes)
+      .bind(slug, name, phone, active, showInQr, qrName, qrRole, qrOrder, notes)
       .run();
 
     const saved = await db.prepare('SELECT * FROM reps WHERE slug = ?1').bind(slug).first<RepRow>();
