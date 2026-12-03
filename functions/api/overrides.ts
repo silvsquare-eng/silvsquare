@@ -2,6 +2,14 @@ import { ensureD1Schema, getDb, safeJsonParse, type PagesContext } from '../_lib
 
 interface OverrideRow {
   id: string;
+  catalog_group: number;
+  catalog_override: number;
+  name: string;
+  name_en: string;
+  category: string;
+  category_en: string;
+  description: string;
+  description_en: string;
   base_price: number | null;
   printable: number;
   coupon_excluded: number;
@@ -12,8 +20,8 @@ interface OverrideRow {
 
 /**
  * Public lightweight live-overlay endpoint backed by D1.
- * Returns ONLY products that have a price, disabled printing, coupon exclusion, or hidden status
- * so edits in /admin/ go live on the storefront within seconds without rebuilding 2,763 static pages.
+ * Surfaces live price, printing, publish/unpublish, R2 images, and catalog transfers
+ * within seconds without rebuilding static Astro pages.
  */
 export async function onRequestGet(context: PagesContext): Promise<Response> {
   const { env } = context;
@@ -21,7 +29,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
 
   if (!db) {
     return new Response(
-      JSON.stringify({ ok: true, source: 'static', products: {}, settings: {} }),
+      JSON.stringify({ ok: true, source: 'static', products: {}, moved: [], settings: {} }),
       {
         status: 200,
         headers: {
@@ -37,12 +45,15 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     await ensureD1Schema(db);
     const [prodRes, settingsRes] = await Promise.all([
       db.prepare(
-        `SELECT id, base_price, printable, coupon_excluded, active, main_image, additional_images
+        `SELECT id, catalog_group, catalog_override, name, name_en, category, category_en,
+                description, description_en, base_price, printable, coupon_excluded, active,
+                main_image, additional_images
          FROM products
          WHERE base_price IS NOT NULL
             OR printable = 0
             OR coupon_excluded = 1
             OR active = 0
+            OR catalog_override = 1
             OR main_image LIKE 'https://r2.silvsquare.com/%'
             OR main_image LIKE '%/api/media/%'`
       ).all<OverrideRow>(),
@@ -54,14 +65,31 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
 
     const products: Record<
       string,
-      { p?: number | null; pr?: boolean; ex?: boolean; h?: boolean; img?: string; imgs?: string[] }
+      { p?: number | null; pr?: boolean; ex?: boolean; h?: boolean; cg?: number; img?: string; imgs?: string[] }
     > = {};
+    const moved: {
+      id: string;
+      cg: number;
+      name: string;
+      name_en?: string;
+      category: string;
+      category_en?: string;
+      description: string;
+      description_en?: string;
+      main_image: string;
+      additional_images: string[];
+      price?: number;
+      printable?: boolean;
+      coupon_excluded?: boolean;
+    }[] = [];
+
     for (const row of prodRes.results || []) {
       const entry: {
         p?: number | null;
         pr?: boolean;
         ex?: boolean;
         h?: boolean;
+        cg?: number;
         img?: string;
         imgs?: string[];
       } = {};
@@ -71,6 +99,26 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
       if (row.printable === 0) entry.pr = false;
       if (row.coupon_excluded === 1) entry.ex = true;
       if (row.active === 0) entry.h = true;
+      if (row.catalog_override === 1) {
+        entry.cg = row.catalog_group === 2 ? 2 : 1;
+        if (row.active !== 0) {
+          moved.push({
+            id: row.id,
+            cg: entry.cg,
+            name: row.name,
+            ...(row.name_en ? { name_en: row.name_en } : {}),
+            category: row.category,
+            ...(row.category_en ? { category_en: row.category_en } : {}),
+            description: row.description,
+            ...(row.description_en ? { description_en: row.description_en } : {}),
+            main_image: row.main_image,
+            additional_images: safeJsonParse<string[]>(row.additional_images, []).slice(0, 3),
+            ...(entry.p ? { price: entry.p } : {}),
+            ...(entry.pr === false ? { printable: false } : {}),
+            ...(entry.ex ? { coupon_excluded: true } : {}),
+          });
+        }
+      }
       if (
         row.main_image &&
         (row.main_image.startsWith('https://r2.silvsquare.com/') || row.main_image.includes('/api/media/'))
@@ -90,7 +138,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     }
 
     return new Response(
-      JSON.stringify({ ok: true, source: 'd1', products, settings }),
+      JSON.stringify({ ok: true, source: 'd1', products, moved, settings }),
       {
         status: 200,
         headers: {
@@ -102,7 +150,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     );
   } catch {
     return new Response(
-      JSON.stringify({ ok: true, source: 'fallback', products: {}, settings: {} }),
+      JSON.stringify({ ok: true, source: 'fallback', products: {}, moved: [], settings: {} }),
       {
         status: 200,
         headers: {

@@ -299,8 +299,31 @@ export function ProductDetailsPage({
             openQuoteDrawer();
           };
 
-          const backCatalogHref = `${urlPrefix}${isCatalog2 ? "/catalog2/" : "/catalog/"}`;
-          const catalogLabel = isCatalog2
+    const effectiveIsCatalog2 = liveOv?.cg !== undefined ? liveOv.cg === 2 : isCatalog2;
+    const isUnpublished = Boolean(liveOv?.h);
+
+    if (isUnpublished) {
+      return (
+        <div className="bg-neutral-50 min-h-[70vh] pt-36 pb-20 px-5 text-center" dir={lang === "en" ? "ltr" : "rtl"}>
+          <div className="max-w-md mx-auto bg-white rounded-3xl border border-neutral-200 p-8 shadow-sm space-y-4">
+            <h1 className="text-xl font-bold text-primary-dark">
+              {lang === "en" ? "Product Currently Unavailable" : "هذا المنتج غير متاح حالياً"}
+            </h1>
+            <p className="text-sm text-neutral-500">
+              {lang === "en"
+                ? "This product has been paused by management. You can browse other available products in our catalog."
+                : "تم إيقاف عرض هذا المنتج مؤقتاً من الإدارة. يمكنك تصفح باقي المنتجات المتوفرة في الكتالوج."}
+            </p>
+            <a href={`${urlPrefix}/catalog/`} className="btn-primary inline-flex text-sm py-2.5 px-6">
+              {lang === "en" ? "Browse Catalog" : "تصفح المنتجات"}
+            </a>
+          </div>
+        </div>
+      );
+    }
+
+          const backCatalogHref = `${urlPrefix}${effectiveIsCatalog2 ? "/catalog2/" : "/catalog/"}`;
+          const catalogLabel = effectiveIsCatalog2
             ? (lang === "en"
                 ? (liveOverrides.settings["catalog.catalog2_label_en"]?.trim() || getCatalog2Label("en"))
                 : (liveOverrides.settings["catalog.catalog2_label_ar"]?.trim() || getCatalog2Label("ar")))

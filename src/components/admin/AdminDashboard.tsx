@@ -24,6 +24,7 @@ import {
   ChevronLeft,
   KeyRound,
   Image as ImageIcon,
+  ArrowLeftRight,
 } from 'lucide-react';
 import {
   StripeBadge,
@@ -74,6 +75,7 @@ export function AdminDashboard() {
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [priceFilter, setPriceFilter] = useState<'all' | 'priced' | 'unpriced'>('all');
   const [printFilter, setPrintFilter] = useState<'all' | 'printable' | 'no_print' | 'coupon_excluded'>('all');
+  const [publishFilter, setPublishFilter] = useState<'all' | 'published' | 'unpublished'>('all');
   const [page, setPage] = useState(1);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [inlinePrices, setInlinePrices] = useState<Record<string, string>>({});
@@ -131,6 +133,7 @@ export function AdminDashboard() {
         category: categoryFilter,
         priceFilter,
         printFilter,
+        publishFilter,
       });
       if (searchQuery.trim()) params.set('q', searchQuery.trim());
 
@@ -149,7 +152,7 @@ export function AdminDashboard() {
     } finally {
       setProductsLoading(false);
     }
-  }, [status?.dbBound, page, catalogFilter, categoryFilter, priceFilter, printFilter, searchQuery, showToast]);
+  }, [status?.dbBound, page, catalogFilter, categoryFilter, priceFilter, printFilter, publishFilter, searchQuery, showToast]);
 
   const loadCoupons = useCallback(async () => {
     if (!status?.dbBound) return;
@@ -256,7 +259,7 @@ export function AdminDashboard() {
 
   const handleToggleProductFlag = async (
     product: AdminProduct,
-    field: 'printable' | 'coupon_excluded',
+    field: 'printable' | 'coupon_excluded' | 'active',
     value: boolean
   ) => {
     try {
@@ -267,10 +270,36 @@ export function AdminDashboard() {
       setProducts((prev) =>
         prev.map((p) => (p.id === product.id ? { ...p, [field]: value } : p))
       );
-      showToast('success', `تم تحديث ${product.id} فوراً.`);
+      const msg =
+        field === 'active'
+          ? value
+            ? `تم نشر ${product.id} في المتجر.`
+            : `تم إيقاف نشر ${product.id} (مسودة).`
+          : `تم تحديث ${product.id} فوراً.`;
+      showToast('success', msg);
       void loadStatus();
     } catch (err) {
       showToast('error', err instanceof Error ? err.message : 'تعذّر التحديث.');
+    }
+  };
+
+  const handleMoveProductCatalog = async (product: AdminProduct) => {
+    const nextGroup = product.catalog_group === 2 ? 1 : 2;
+    try {
+      await adminFetch('/api/admin/products', {
+        method: 'PATCH',
+        body: JSON.stringify({ id: product.id, patch: { catalog_group: nextGroup } }),
+      });
+      setProducts((prev) =>
+        prev.map((p) => (p.id === product.id ? { ...p, catalog_group: nextGroup } : p))
+      );
+      showToast(
+        'success',
+        `تم نقل ${product.id} إلى ${nextGroup === 1 ? 'الكتالوج الأساسي' : 'كتالوج الجملة'} فوراً.`
+      );
+      void loadStatus();
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'تعذّر نقل المنتج.');
     }
   };
 
@@ -952,6 +981,30 @@ export function AdminDashboard() {
                     ))}
                   </div>
 
+                  <div className="inline-flex rounded-lg bg-[#E2E8F0]/60 p-0.5 text-xs">
+                    {(
+                      [
+                        ['all', 'الكل'],
+                        ['published', 'منشور'],
+                        ['unpublished', `غير منشور (${status?.counts.unpublishedCount ?? 0})`],
+                      ] as const
+                    ).map(([val, lbl]) => (
+                      <button
+                        key={val}
+                        type="button"
+                        onClick={() => {
+                          setPublishFilter(val);
+                          setPage(1);
+                        }}
+                        className={`px-2.5 py-1.5 rounded-md font-semibold transition-colors ${
+                          publishFilter === val ? 'bg-white text-[#0A2540] shadow-xs' : 'text-[#596780]'
+                        }`}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+
                   <select
                     value={categoryFilter}
                     onChange={(e) => {
@@ -1001,6 +1054,38 @@ export function AdminDashboard() {
                       </button>
                     </div>
 
+                    <button
+                      type="button"
+                      disabled={bulkBusy}
+                      onClick={() => void handleBulkPatch({ catalog_group: 1 }, 'تم النقل للكتالوج الأساسي')}
+                      className="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 font-semibold"
+                    >
+                      نقل للأساسي
+                    </button>
+                    <button
+                      type="button"
+                      disabled={bulkBusy}
+                      onClick={() => void handleBulkPatch({ catalog_group: 2 }, 'تم النقل لكتالوج الجملة')}
+                      className="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 font-semibold"
+                    >
+                      نقل للجملة
+                    </button>
+                    <button
+                      type="button"
+                      disabled={bulkBusy}
+                      onClick={() => void handleBulkPatch({ active: true }, 'تم نشر المحدد')}
+                      className="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 font-semibold"
+                    >
+                      نشر
+                    </button>
+                    <button
+                      type="button"
+                      disabled={bulkBusy}
+                      onClick={() => void handleBulkPatch({ active: false }, 'تم إلغاء نشر المحدد')}
+                      className="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 font-semibold"
+                    >
+                      إلغاء النشر
+                    </button>
                     <button
                       type="button"
                       disabled={bulkBusy}
@@ -1064,23 +1149,24 @@ export function AdminDashboard() {
                         </th>
                         <th className="py-2.5 px-3 border-b border-[#E3E8EE]">المنتج</th>
                         <th className="py-2.5 px-3 border-b border-[#E3E8EE]">القسم</th>
-                        <th className="py-2.5 px-3 border-b border-[#E3E8EE] w-36">السعر (ر.س)</th>
+                        <th className="py-2.5 px-3 border-b border-[#E3E8EE] w-32">السعر (ر.س)</th>
+                        <th className="py-2.5 px-3 border-b border-[#E3E8EE] w-28">النشر</th>
                         <th className="py-2.5 px-3 border-b border-[#E3E8EE] w-28">الطباعة</th>
-                        <th className="py-2.5 px-3 border-b border-[#E3E8EE] w-28">الكوبونات</th>
+                        <th className="py-2.5 px-3 border-b border-[#E3E8EE] w-24">الكوبونات</th>
                         <th className="py-2.5 px-3 border-b border-[#E3E8EE] w-20">إجراء</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#F1F5F9] text-xs">
                       {productsLoading ? (
                         <tr>
-                          <td colSpan={7} className="py-12 text-center text-[#596780]">
+                          <td colSpan={8} className="py-12 text-center text-[#596780]">
                             <Loader2 className="w-5 h-5 animate-spin mx-auto mb-2" />
                             جاري تحميل المنتجات...
                           </td>
                         </tr>
                       ) : products.length === 0 ? (
                         <tr>
-                          <td colSpan={7} className="py-12 text-center text-[#596780]">
+                          <td colSpan={8} className="py-12 text-center text-[#596780]">
                             لا توجد منتجات مطابقة للبحث أو الفلتر.
                           </td>
                         </tr>
@@ -1097,7 +1183,7 @@ export function AdminDashboard() {
                           return (
                             <tr
                               key={p.id}
-                              className={`hover:bg-[#F7F9FC] transition-colors ${checked ? 'bg-[#FFF3EB]/40' : ''}`}
+                              className={`hover:bg-[#F7F9FC] transition-colors ${checked ? 'bg-[#FFF3EB]/40' : ''} ${!p.active ? 'opacity-65 bg-[#F8FAFC]' : ''}`}
                             >
                               <td className="py-2.5 px-3 border-b border-[#F1F5F9]">
                                 <input
@@ -1133,9 +1219,19 @@ export function AdminDashboard() {
                                     </button>
                                     <div className="flex items-center gap-2 mt-0.5">
                                       <span className="text-[11px] font-mono text-[#596780]">{p.id}</span>
-                                      <span className="text-[10px] px-1.5 py-0.2 rounded bg-[#F1F5F9] text-[#64748B]">
+                                      <button
+                                        type="button"
+                                        onClick={() => void handleMoveProductCatalog(p)}
+                                        title={`اضغط لنقل المنتج إلى ${p.catalog_group === 2 ? 'الكتالوج الأساسي' : 'كتالوج الجملة'}`}
+                                        className={`inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded border transition-colors ${
+                                          p.catalog_group === 2
+                                            ? 'bg-[#FFF3EB] text-[#C2410C] border-[#FED7AA] hover:bg-[#FFEDD5]'
+                                            : 'bg-[#F1F5F9] text-[#475569] border-[#E2E8F0] hover:bg-[#E2E8F0]'
+                                        }`}
+                                      >
                                         {p.catalog_group === 2 ? 'جملة' : 'أساسي'}
-                                      </span>
+                                        <ArrowLeftRight className="w-2.5 h-2.5 opacity-75" />
+                                      </button>
                                     </div>
                                   </div>
                                 </div>
@@ -1163,6 +1259,18 @@ export function AdminDashboard() {
                                   aria-label={`سعر ${p.name}`}
                                   className="w-24 rounded-md border border-[#E3E8EE] hover:border-[#94A3B8] focus:border-[#0A2540] bg-white px-2 py-1 text-xs font-mono text-left focus:outline-none"
                                 />
+                              </td>
+                              <td className="py-2.5 px-3 border-b border-[#F1F5F9]">
+                                <div className="flex items-center gap-2">
+                                  <StripeSwitch
+                                    checked={p.active}
+                                    onChange={(next) => void handleToggleProductFlag(p, 'active', next)}
+                                    label={`حالة نشر ${p.name}`}
+                                  />
+                                  <span className={`text-[11px] font-medium ${p.active ? 'text-[#047857]' : 'text-[#64748B]'}`}>
+                                    {p.active ? 'منشور' : 'مسودة'}
+                                  </span>
+                                </div>
                               </td>
                               <td className="py-2.5 px-3 border-b border-[#F1F5F9]">
                                 <div className="flex items-center gap-2">

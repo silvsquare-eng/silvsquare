@@ -257,14 +257,14 @@ export async function syncAllSheetsToD1(
 
   const allProducts = Array.from(merged.values());
 
-  // Upsert ALL products while preserving D1 prices/print flags when Sheet leaves them empty
+  // Upsert ALL products while preserving D1 prices, print flags, publish status, and manual catalog transfers
   const sql = `INSERT INTO products (
     id, catalog_group, name, name_en, category, category_en,
     description, description_en, base_price, printable, coupon_excluded,
     main_image, additional_images, model_3d, active, sort_order, updated_at
   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, datetime('now'))
   ON CONFLICT(id) DO UPDATE SET
-    catalog_group = excluded.catalog_group,
+    catalog_group = CASE WHEN products.catalog_override = 1 THEN products.catalog_group ELSE excluded.catalog_group END,
     name = excluded.name,
     name_en = excluded.name_en,
     category = excluded.category,
@@ -277,7 +277,6 @@ export async function syncAllSheetsToD1(
     main_image = CASE WHEN excluded.main_image != '' THEN excluded.main_image ELSE products.main_image END,
     additional_images = excluded.additional_images,
     model_3d = excluded.model_3d,
-    active = 1,
     sort_order = excluded.sort_order,
     updated_at = datetime('now')`;
 

@@ -5,6 +5,7 @@ import type { CatalogProductSummary } from '@/components/ProductCard';
 import { SITE_CONFIG, isCatalog2VisibleInNav, getCatalog2Label } from '@/config/site';
 import { useQuoteCart } from '@/stores/quoteCart';
 import { useLiveOverrides } from '@/stores/liveOverrides';
+import { getCanonicalCategory } from '@/data/categories';
 import { describeCoupon } from '@/utils/pricing';
 
 const PAGE_SIZE = 24;
@@ -116,8 +117,17 @@ export function CatalogPage({
   const mergedProducts = useMemo(() => {
     if (liveOverrides.source !== 'd1') return allProducts;
     const map = liveOverrides.products;
-    return allProducts
-      .filter((p) => !map[p.id]?.h)
+    const currentCatalogNum = isCatalog2 ? 2 : 1;
+
+    // 1. Filter out unpublished items and items moved OUT to the other catalog
+    const baseList = allProducts
+      .filter((p) => {
+        const ov = map[p.id];
+        if (!ov) return true;
+        if (ov.h) return false;
+        if (!lockedCategorySlug && ov.cg && ov.cg !== currentCatalogNum) return false;
+        return true;
+      })
       .map((p) => {
         const ov = map[p.id];
         if (!ov) return p;
@@ -130,7 +140,34 @@ export function CatalogPage({
           ...(ov.imgs ? { additional_images: ov.imgs } : {}),
         };
       });
-  }, [allProducts, liveOverrides]);
+
+    // 2. Include items moved INTO this catalog via /admin/
+    if (!lockedCategorySlug && liveOverrides.moved.length > 0) {
+      const existingIds = new Set(baseList.map((p) => p.id));
+      const incoming: CatalogProductSummary[] = [];
+      for (const m of liveOverrides.moved) {
+        if (m.cg !== currentCatalogNum || existingIds.has(m.id)) continue;
+        const canon = getCanonicalCategory(m.category);
+        incoming.push({
+          id: m.id,
+          name: lang === 'en' && m.name_en ? m.name_en : m.name,
+          category: lang === 'en' ? canon.en : canon.ar,
+          categorySlug: canon.slug,
+          description: lang === 'en' && m.description_en ? m.description_en : m.description,
+          main_image: m.main_image,
+          additional_images: m.additional_images || [],
+          ...(m.price ? { price: m.price } : {}),
+          ...(m.printable === false ? { printable: false } : {}),
+          ...(m.coupon_excluded ? { coupon_excluded: true } : {}),
+        });
+      }
+      if (incoming.length > 0) {
+        return [...incoming, ...baseList];
+      }
+    }
+
+    return baseList;
+  }, [allProducts, liveOverrides, isCatalog2, lockedCategorySlug, lang]);
 
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();

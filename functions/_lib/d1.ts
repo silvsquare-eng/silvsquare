@@ -107,6 +107,13 @@ export async function ensureD1Schema(db: D1Database): Promise<void> {
   ];
 
   await db.batch(statements.map((sql) => db.prepare(sql)));
+
+  // Idempotent additive column for tracking products moved between catalogs via /admin/
+  try {
+    await db.prepare(`ALTER TABLE products ADD COLUMN catalog_override INTEGER NOT NULL DEFAULT 0`).run();
+  } catch {
+    // Column already exists
+  }
 }
 
 /**

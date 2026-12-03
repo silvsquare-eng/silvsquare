@@ -63,12 +63,19 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     const category = (url.searchParams.get('category') || '').trim();
     const priceFilter = url.searchParams.get('priceFilter') || 'all';
     const printFilter = url.searchParams.get('printFilter') || 'all';
+    const publishFilter = url.searchParams.get('publishFilter') || 'all';
     const page = Math.max(1, Number(url.searchParams.get('page') || 1) || 1);
     const limit = Math.min(200, Math.max(10, Number(url.searchParams.get('limit') || 40) || 40));
     const offset = (page - 1) * limit;
 
-    const where: string[] = ['active = 1'];
+    const where: string[] = [];
     const bindings: unknown[] = [];
+
+    if (publishFilter === 'published') {
+      where.push('active = 1');
+    } else if (publishFilter === 'unpublished') {
+      where.push('active = 0');
+    }
 
     if (catalog === '1' || catalog === '2') {
       where.push('catalog_group = ?');
@@ -110,7 +117,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
         .bind(...bindings, limit, offset)
         .all<ProductRow>(),
       db.prepare(
-        `SELECT category, COUNT(*) as count FROM products WHERE active = 1 AND category != '' GROUP BY category ORDER BY count DESC`
+        `SELECT category, COUNT(*) as count FROM products WHERE category != '' GROUP BY category ORDER BY count DESC`
       ).all<{ category: string; count: number }>(),
     ]);
 
@@ -151,16 +158,18 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     const basePrice = normalizePriceInput(body.base_price);
     const printable = body.printable === false ? 0 : 1;
     const couponExcluded = body.coupon_excluded === true ? 1 : 0;
+    const active = body.active === false ? 0 : 1;
     const additionalImages = Array.isArray(body.additional_images)
       ? body.additional_images.filter((u): u is string => typeof u === 'string' && u.trim().length > 0)
       : [];
 
     await db.prepare(
       `INSERT INTO products (
-        id, catalog_group, name, name_en, category, category_en, description, description_en,
+        id, catalog_group, catalog_override, name, name_en, category, category_en, description, description_en,
         base_price, printable, coupon_excluded, main_image, additional_images, model_3d, active, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, datetime('now'))
+      ) VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
       ON CONFLICT(id) DO UPDATE SET
+        catalog_override = CASE WHEN excluded.catalog_group != products.catalog_group THEN 1 ELSE products.catalog_override END,
         catalog_group = excluded.catalog_group,
         name = excluded.name,
         name_en = excluded.name_en,
@@ -174,7 +183,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         main_image = excluded.main_image,
         additional_images = excluded.additional_images,
         model_3d = excluded.model_3d,
-        active = 1,
+        active = excluded.active,
         updated_at = datetime('now')`
     )
       .bind(
@@ -191,7 +200,8 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         couponExcluded,
         String(body.main_image || '').trim(),
         JSON.stringify(additionalImages),
-        String(body.model_3d || '').trim()
+        String(body.model_3d || '').trim(),
+        active
       )
       .run();
 
@@ -279,6 +289,12 @@ export async function onRequestPatch(context: PagesContext): Promise<Response> {
     if ('active' in patch) {
       sets.push('active = ?');
       values.push(patch.active ? 1 : 0);
+    }
+    if ('catalog_group' in patch) {
+      const nextGroup = Number(patch.catalog_group) === 2 ? 2 : 1;
+      sets.push('catalog_group = ?');
+      values.push(nextGroup);
+      sets.push('catalog_override = 1');
     }
 
     if (sets.length === 0) {

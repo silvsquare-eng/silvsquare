@@ -6,6 +6,8 @@ export interface AdminStatus {
   hasAdminSecret: boolean;
   counts: {
     totalProducts: number;
+    publishedCount: number;
+    unpublishedCount: number;
     catalog1Count: number;
     catalog2Count: number;
     pricedCount: number;

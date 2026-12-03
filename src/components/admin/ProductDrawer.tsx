@@ -37,6 +37,7 @@ export function ProductDrawer({
   const [basePrice, setBasePrice] = useState('');
   const [printable, setPrintable] = useState(true);
   const [couponExcluded, setCouponExcluded] = useState(false);
+  const [active, setActive] = useState(true);
   const [mainImage, setMainImage] = useState('');
   const [additionalImages, setAdditionalImages] = useState<string[]>([]);
   const [uploadingImage, setUploadingImage] = useState(false);
@@ -61,6 +62,7 @@ export function ProductDrawer({
       setBasePrice(product.base_price !== null && product.base_price > 0 ? String(product.base_price) : '');
       setPrintable(product.printable !== false);
       setCouponExcluded(Boolean(product.coupon_excluded));
+      setActive(product.active !== false);
       setMainImage(product.main_image || '');
       setAdditionalImages(
         Array.isArray(product.additional_images)
@@ -77,6 +79,7 @@ export function ProductDrawer({
       setBasePrice('');
       setPrintable(true);
       setCouponExcluded(false);
+      setActive(true);
       setMainImage('');
       setAdditionalImages([]);
     }
@@ -158,6 +161,7 @@ export function ProductDrawer({
           base_price: parsedPrice,
           printable,
           coupon_excluded: couponExcluded,
+          active,
           main_image: mainImage.trim(),
           additional_images: additionalImages.filter((u) => Boolean(u) && u !== mainImage.trim()),
           model_3d: product?.model_3d || '',
@@ -471,6 +475,13 @@ export function ProductDrawer({
 
           {/* Stripe-style Toggle Controls */}
           <div className="rounded-xl border border-[#E3E8EE] divide-y divide-[#E3E8EE] bg-[#F7F9FC]/60">
+            <div className="flex items-center justify-between gap-3 px-4 py-3">
+              <div>
+                <p className="text-xs font-semibold text-[#0A2540]">منشور في المتجر</p>
+                <p className="text-[11px] text-[#596780]">عند إيقاف النشر يختفي المنتج من الكتالوج وتُغلق صفحته للزوار فوراً.</p>
+              </div>
+              <StripeSwitch checked={active} onChange={setActive} label="حالة النشر" />
+            </div>
             <div className="flex items-center justify-between gap-3 px-4 py-3">
               <div>
                 <p className="text-xs font-semibold text-[#0A2540]">يقبل طباعة شعار خاص</p>

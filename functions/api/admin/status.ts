@@ -15,6 +15,8 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
       hasAdminSecret,
       counts: {
         totalProducts: 0,
+        publishedCount: 0,
+        unpublishedCount: 0,
         catalog1Count: 0,
         catalog2Count: 0,
         pricedCount: 0,
@@ -33,12 +35,14 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
       db.prepare(
         `SELECT
           COUNT(*) AS totalProducts,
-          SUM(CASE WHEN catalog_group = 1 THEN 1 ELSE 0 END) AS catalog1Count,
-          SUM(CASE WHEN catalog_group = 2 THEN 1 ELSE 0 END) AS catalog2Count,
+          SUM(CASE WHEN active = 1 THEN 1 ELSE 0 END) AS publishedCount,
+          SUM(CASE WHEN active = 0 THEN 1 ELSE 0 END) AS unpublishedCount,
+          SUM(CASE WHEN catalog_group = 1 AND active = 1 THEN 1 ELSE 0 END) AS catalog1Count,
+          SUM(CASE WHEN catalog_group = 2 AND active = 1 THEN 1 ELSE 0 END) AS catalog2Count,
           SUM(CASE WHEN base_price IS NOT NULL AND base_price > 0 THEN 1 ELSE 0 END) AS pricedCount,
           SUM(CASE WHEN printable = 0 THEN 1 ELSE 0 END) AS nonPrintableCount,
           SUM(CASE WHEN coupon_excluded = 1 THEN 1 ELSE 0 END) AS couponExcludedCount
-        FROM products WHERE active = 1`
+        FROM products`
       ).first<Record<string, number>>(),
       db.prepare(
         `SELECT
@@ -58,6 +62,8 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
       hasAdminSecret,
       counts: {
         totalProducts,
+        publishedCount: Number(productStats?.publishedCount || 0),
+        unpublishedCount: Number(productStats?.unpublishedCount || 0),
         catalog1Count: Number(productStats?.catalog1Count || 0),
         catalog2Count: Number(productStats?.catalog2Count || 0),
         pricedCount: Number(productStats?.pricedCount || 0),

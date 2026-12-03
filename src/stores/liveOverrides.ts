@@ -6,15 +6,33 @@ export interface ProductOverride {
   p?: number | null; // base_price
   pr?: boolean;      // printable (false when disabled)
   ex?: boolean;      // coupon_excluded
-  h?: boolean;       // hidden (active = 0)
+  h?: boolean;       // hidden (active = 0 / unpublished)
+  cg?: number;       // catalog_group override (1 or 2)
   img?: string;      // live R2 main_image
   imgs?: string[];   // live R2 additional_images
+}
+
+export interface MovedProductSummary {
+  id: string;
+  cg: number;
+  name: string;
+  name_en?: string;
+  category: string;
+  category_en?: string;
+  description: string;
+  description_en?: string;
+  main_image: string;
+  additional_images: string[];
+  price?: number;
+  printable?: boolean;
+  coupon_excluded?: boolean;
 }
 
 export interface LiveOverridesState {
   loaded: boolean;
   source: 'none' | 'static' | 'd1' | 'fallback';
   products: Record<string, ProductOverride>;
+  moved: MovedProductSummary[];
   settings: Record<string, string>;
 }
 
@@ -22,6 +40,7 @@ export const liveOverridesStore = atom<LiveOverridesState>({
   loaded: false,
   source: 'none',
   products: {},
+  moved: [],
   settings: {},
 });
 
@@ -38,6 +57,7 @@ export function ensureLiveOverridesLoaded(): void {
         ok?: boolean;
         source?: 'static' | 'd1' | 'fallback';
         products?: Record<string, ProductOverride>;
+        moved?: MovedProductSummary[];
         settings?: Record<string, string>;
       };
       if (data?.ok) {
@@ -45,6 +65,7 @@ export function ensureLiveOverridesLoaded(): void {
           loaded: true,
           source: data.source || 'static',
           products: data.products || {},
+          moved: Array.isArray(data.moved) ? data.moved : [],
           settings: data.settings || {},
         });
       }
