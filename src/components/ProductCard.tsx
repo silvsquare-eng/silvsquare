@@ -5,7 +5,8 @@ import { useRepNumber } from "@/hooks/useRepNumber";
 import { SITE_URL } from "@/utils/seo";
 import { addToQuoteCart } from "@/stores/quoteCart";
 import { useLiveOverrides } from "@/stores/liveOverrides";
-import { formatSAR, resolveBestPromotionForItem } from "@/utils/pricing";
+import { formatSAR, resolveBestPromotionForItem, resolveTaxConfig } from "@/utils/pricing";
+import { SarPrice } from "@/components/SarPrice";
 
 export type ProductOptions = Record<string, string[]>;
 
@@ -93,6 +94,7 @@ function isValidImageUrl(url?: string): url is string {
     const category = lang === "en" && product.category_en ? product.category_en : product.category;
     const description = lang === "en" && product.description_en ? product.description_en : product.description;
     const urlPrefix = lang === "en" ? "/en" : "";
+    const taxConfig = resolveTaxConfig(liveOverrides.settings);
 
     const activePromo = resolveBestPromotionForItem(
       {
@@ -287,19 +289,26 @@ function isValidImageUrl(url?: string): url is string {
         </p>
 
         {displayUnitPrice !== undefined ? (
-          <div className="flex flex-wrap items-baseline gap-2 pt-1">
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 pt-1">
             {hasPromoDiscount && effectivePrice !== undefined ? (
               <>
                 <span className="text-base font-extrabold text-emerald-700">
-                  {formatSAR(displayUnitPrice, lang)}
+                  <SarPrice amount={displayUnitPrice} lang={lang} />
                 </span>
                 <span className="text-xs text-neutral-400 line-through">
-                  {formatSAR(effectivePrice, lang)}
+                  <SarPrice amount={effectivePrice} lang={lang} />
                 </span>
               </>
             ) : (
               <span className="text-base font-extrabold text-primary-dark">
-                {formatSAR(displayUnitPrice, lang)}
+                <SarPrice amount={displayUnitPrice} lang={lang} />
+              </span>
+            )}
+            {taxConfig.enabled && taxConfig.showBadge && (
+              <span className="text-[10px] font-medium text-neutral-500">
+                {taxConfig.pricesIncludeTax
+                  ? (lang === "en" ? "Incl. VAT" : "شامل الضريبة")
+                  : (lang === "en" ? `+${taxConfig.rate}% VAT` : `+ ${taxConfig.rate}% ضريبة`)}
               </span>
             )}
           </div>

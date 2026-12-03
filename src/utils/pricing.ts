@@ -154,14 +154,107 @@ export function parsePrice(raw?: string | number | null): number | null {
   return Math.round(num * 100) / 100;
 }
 
-export function formatSAR(amount: number, lang: 'ar' | 'en' = 'ar'): string {
+export function formatAmount(amount: number): string {
   const safe = Number.isFinite(amount) ? Math.max(0, Math.round(amount * 100) / 100) : 0;
   const hasDecimals = Math.abs(safe - Math.round(safe)) > 0.001;
-  const formatted = safe.toLocaleString('en-US', {
+  return safe.toLocaleString('en-US', {
     minimumFractionDigits: hasDecimals ? 2 : 0,
     maximumFractionDigits: 2,
   });
+}
+
+export function formatSAR(amount: number, lang: 'ar' | 'en' = 'ar'): string {
+  const formatted = formatAmount(amount);
   return lang === 'en' ? `${formatted} SAR` : `${formatted} ر.س`;
+}
+
+export interface TaxConfig {
+  enabled: boolean;
+  rate: number;
+  pricesIncludeTax: boolean;
+  showBadge: boolean;
+}
+
+export const DEFAULT_TAX_CONFIG: TaxConfig = {
+  enabled: true,
+  rate: 15,
+  pricesIncludeTax: true,
+  showBadge: true,
+};
+
+export function resolveTaxConfig(settings?: Record<string, string>): TaxConfig {
+  if (!settings) return DEFAULT_TAX_CONFIG;
+  const parseBool = (key: string, fallback: boolean) => {
+    const raw = settings[key];
+    if (raw === undefined || raw === '') return fallback;
+    const lower = String(raw).trim().toLowerCase();
+    return !['false', '0', 'no', 'off', 'لا'].includes(lower);
+  };
+  const parsedRate = Number(settings['tax.rate']);
+  const rate = Number.isFinite(parsedRate) && parsedRate >= 0 && parsedRate <= 100 ? parsedRate : DEFAULT_TAX_CONFIG.rate;
+  return {
+    enabled: parseBool('tax.enabled', DEFAULT_TAX_CONFIG.enabled),
+    rate,
+    pricesIncludeTax: parseBool('tax.prices_include_tax', DEFAULT_TAX_CONFIG.pricesIncludeTax),
+    showBadge: parseBool('tax.show_badge', DEFAULT_TAX_CONFIG.showBadge),
+  };
+}
+
+export interface TaxBreakdown {
+  netAmount: number;
+  taxAmount: number;
+  grossAmount: number;
+  rate: number;
+  enabled: boolean;
+  pricesIncludeTax: boolean;
+}
+
+/**
+ * Computes ZATCA-compliant Saudi VAT breakdown.
+ * - Default (pricesIncludeTax = true): catalog price already includes VAT (gross = price, net = price / (1 + rate/100)).
+ * - Exclusive (pricesIncludeTax = false): VAT is added on top of catalog price (net = price, gross = price * (1 + rate/100)).
+ */
+export function calculateTaxBreakdown(
+  amount: number,
+  tax: TaxConfig = DEFAULT_TAX_CONFIG
+): TaxBreakdown {
+  const safe = Number.isFinite(amount) && amount > 0 ? Math.round(amount * 100) / 100 : 0;
+  if (!tax.enabled || tax.rate <= 0 || safe <= 0) {
+    return {
+      netAmount: safe,
+      taxAmount: 0,
+      grossAmount: safe,
+      rate: tax.enabled ? tax.rate : 0,
+      enabled: tax.enabled,
+      pricesIncludeTax: tax.pricesIncludeTax,
+    };
+  }
+
+  if (tax.pricesIncludeTax) {
+    const grossAmount = safe;
+    const netAmount = Math.round((grossAmount / (1 + tax.rate / 100)) * 100) / 100;
+    const taxAmount = Math.max(0, Math.round((grossAmount - netAmount) * 100) / 100);
+    return {
+      netAmount,
+      taxAmount,
+      grossAmount,
+      rate: tax.rate,
+      enabled: true,
+      pricesIncludeTax: true,
+    };
+  }
+
+  const netAmount = safe;
+  const taxAmount = Math.round(((netAmount * tax.rate) / 100) * 100) / 100;
+  const grossAmount = Math.round((netAmount + taxAmount) * 100) / 100;
+  return {
+    netAmount,
+    taxAmount,
+    grossAmount,
+    rate: tax.rate,
+    enabled: true,
+    pricesIncludeTax: false,
+  };
 }
 
 export function describeCoupon(coupon: AppliedCoupon, lang: 'ar' | 'en' = 'ar'): string {

@@ -7,6 +7,11 @@ const DEFAULT_SETTINGS: Record<string, string> = {
   'catalog.catalog2_label_en': 'Wholesale Catalog',
   'links.whatsapp': '966542966582',
   'links.phone': '546602454',
+  // Saudi VAT / Tax defaults (15% VAT inclusive by default)
+  'tax.enabled': 'true',
+  'tax.rate': '15',
+  'tax.prices_include_tax': 'true',
+  'tax.show_badge': 'true',
   // QR barcode landing page (/qr/) live controls
   'qr.title': 'المربع الفضي للتعبئة والتغليف',
   'qr.subtitle': 'حلول طباعة وتغليف ترفع حضور علامتك التجارية. تواصل مباشر وسريع عبر الباركود.',

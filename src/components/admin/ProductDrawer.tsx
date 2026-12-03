@@ -13,6 +13,7 @@ import {
 import { StripeDrawer, StripeSwitch } from './AdminPrimitives';
 import { adminFetch, uploadFilesToR2, type AdminProduct } from './AdminApi';
 import { MediaPickerDrawer } from './R2MediaStudio';
+import { SarSymbol } from '@/components/SarPrice';
 
 export function ProductDrawer({
   product,
@@ -459,7 +460,11 @@ export function ProductDrawer({
               </datalist>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#0A2540] mb-1">السعر بالريال (اختياري)</label>
+              <label className="flex items-center gap-1 text-xs font-semibold text-[#0A2540] mb-1">
+                <span>السعر</span>
+                <SarSymbol className="text-[#E86011]" />
+                <span className="font-normal text-[#596780]">(شامل الضريبة — اختياري)</span>
+              </label>
               <input
                 type="number"
                 step="0.01"

@@ -55,7 +55,8 @@ import { CouponDrawer } from './CouponDrawer';
 import { PromotionDrawer } from './PromotionDrawer';
 import { RepDrawer } from './RepDrawer';
 import { R2MediaStudio } from './R2MediaStudio';
-import { formatSAR } from '@/utils/pricing';
+import { calculateTaxBreakdown, formatSAR, resolveTaxConfig } from '@/utils/pricing';
+import { SarPrice, SarSymbol } from '@/components/SarPrice';
 import { SITE_CONFIG } from '@/config/site';
 
 type NavTab = 'overview' | 'products' | 'coupons' | 'reps' | 'media' | 'settings';
@@ -670,10 +671,14 @@ export function AdminDashboard() {
             'catalog.catalog2_label_en': settingsMap['catalog.catalog2_label_en'] || 'Wholesale Catalog',
             'links.whatsapp': settingsMap['links.whatsapp'] || SITE_CONFIG.links?.whatsapp || '',
             'links.phone': settingsMap['links.phone'] || SITE_CONFIG.links?.phone || '',
+            'tax.enabled': settingsMap['tax.enabled'] ?? 'true',
+            'tax.rate': settingsMap['tax.rate'] || '15',
+            'tax.prices_include_tax': settingsMap['tax.prices_include_tax'] ?? 'true',
+            'tax.show_badge': settingsMap['tax.show_badge'] ?? 'true',
           },
         }),
       });
-      showToast('success', 'تم حفظ الإعدادات بنجاح.');
+      showToast('success', 'تم حفظ الإعدادات والضريبة بنجاح.');
     } catch (err) {
       showToast('error', err instanceof Error ? err.message : 'تعذّر حفظ الإعدادات.');
     } finally {
@@ -1483,7 +1488,11 @@ export function AdminDashboard() {
                         </th>
                         <th className="py-2.5 px-3 border-b border-[#E3E8EE]">المنتج</th>
                         <th className="py-2.5 px-3 border-b border-[#E3E8EE]">القسم</th>
-                        <th className="py-2.5 px-3 border-b border-[#E3E8EE] w-32">السعر (ر.س)</th>
+                        <th className="py-2.5 px-3 border-b border-[#E3E8EE] w-32">
+                          <span className="inline-flex items-center gap-1">
+                            السعر (<SarSymbol />)
+                          </span>
+                        </th>
                         <th className="py-2.5 px-3 border-b border-[#E3E8EE] w-28">النشر</th>
                         <th className="py-2.5 px-3 border-b border-[#E3E8EE] w-28">الطباعة</th>
                         <th className="py-2.5 px-3 border-b border-[#E3E8EE] w-24">الكوبونات</th>
@@ -2787,44 +2796,114 @@ export function AdminDashboard() {
                   </button>
                 </form>
 
-                {/* Quick Reps Shortcut Card */}
-                <div className="bg-white rounded-xl border border-[#E3E8EE] p-5 flex flex-col justify-between gap-4">
-                  <div className="space-y-2">
-                    <h2 className="text-sm font-bold text-[#0A2540] pb-2 border-b border-[#F1F5F9]">
-                      فريق المبيعات والمندوبون
-                    </h2>
-                    <p className="text-xs text-[#596780] leading-relaxed">
-                      أصبح بإمكانك إضافة مندوبين جدد، تفعيلهم أو إيقافهم فوراً، ونسخ روابط الكتالوج والباركود مباشرة من تبويب{' '}
-                      <strong>المندوبون</strong>.
-                    </p>
-                    <div className="flex items-center gap-3 pt-2">
-                      <StripeBadge tone="success">فعّال: {reps.filter((r) => r.active).length}</StripeBadge>
-                      <StripeBadge tone="neutral">الإجمالي: {reps.length}</StripeBadge>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab('reps')}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0A2540] hover:bg-[#1A365D] text-white text-xs font-semibold"
+                {/* Saudi VAT & New Riyal Symbol Settings Card */}
+                {(() => {
+                  const previewTax = resolveTaxConfig(settingsMap);
+                  const previewCalc = calculateTaxBreakdown(115, previewTax);
+                  return (
+                    <form
+                      onSubmit={handleSaveSettings}
+                      className="bg-white rounded-xl border border-[#E3E8EE] p-5 space-y-4"
                     >
-                      <Users className="w-3.5 h-3.5" />
-                      فتح إدارة المندوبين
-                    </button>
-                    <button
-                      type="button"
-                      disabled={!status?.dbBound}
-                      onClick={() => {
-                        setEditingRep(null);
-                        setRepDrawerOpen(true);
-                      }}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#E3E8EE] bg-white hover:bg-[#F7F9FC] text-xs font-semibold text-[#0A2540]"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      إضافة مندوب
-                    </button>
-                  </div>
-                </div>
+                      <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#F1F5F9]">
+                        <h2 className="text-sm font-bold text-[#0A2540] flex items-center gap-1.5">
+                          الضريبة والعملة (<SarSymbol className="text-[#E86011]" />)
+                        </h2>
+                        <StripeBadge tone={previewTax.enabled ? 'success' : 'neutral'}>
+                          {previewTax.enabled ? `ضريبة ${previewTax.rate}% مفعّلة` : 'الضريبة موقّفة'}
+                        </StripeBadge>
+                      </div>
+
+                      <div className="space-y-2.5">
+                        <div className="flex items-center justify-between gap-3 p-3 rounded-lg bg-[#F7F9FC] border border-[#E3E8EE]">
+                          <div>
+                            <p className="text-xs font-semibold text-[#0A2540]">تفعيل ضريبة القيمة المضافة في الكتالوج والسلة</p>
+                            <p className="text-[11px] text-[#596780]">تظهر تفاصيل الضريبة تلقائياً في صفحة المنتج وسلة التسعيرة وواتساب.</p>
+                          </div>
+                          <StripeSwitch
+                            checked={(settingsMap['tax.enabled'] ?? 'true') !== 'false'}
+                            onChange={(v) =>
+                              setSettingsMap((prev) => ({ ...prev, 'tax.enabled': v ? 'true' : 'false' }))
+                            }
+                            label="تفعيل الضريبة"
+                          />
+                        </div>
+
+                        <div className="flex items-center justify-between gap-3 p-3 rounded-lg bg-[#F7F9FC] border border-[#E3E8EE]">
+                          <div>
+                            <p className="text-xs font-semibold text-[#0A2540]">الأسعار المدخلة في الكتالوج شاملة الضريبة (افتراضي)</p>
+                            <p className="text-[11px] text-[#596780]">لو شغّال، السعر اللي تكتبه للمنتج يكون هو السعر النهائي شامل الضريبة.</p>
+                          </div>
+                          <StripeSwitch
+                            checked={(settingsMap['tax.prices_include_tax'] ?? 'true') !== 'false'}
+                            onChange={(v) =>
+                              setSettingsMap((prev) => ({ ...prev, 'tax.prices_include_tax': v ? 'true' : 'false' }))
+                            }
+                            label="الأسعار شاملة الضريبة"
+                          />
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-3">
+                          <div>
+                            <label className="block text-xs font-semibold text-[#0A2540] mb-1">نسبة الضريبة (%)</label>
+                            <input
+                              type="number"
+                              min="0"
+                              max="100"
+                              step="0.5"
+                              dir="ltr"
+                              value={settingsMap['tax.rate'] ?? '15'}
+                              onChange={(e) =>
+                                setSettingsMap((prev) => ({ ...prev, 'tax.rate': e.target.value }))
+                              }
+                              className="w-full rounded-lg border border-[#E3E8EE] px-3 py-2 text-xs font-mono text-left focus:outline-none focus:border-[#0A2540]"
+                            />
+                          </div>
+                          <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#F7F9FC] border border-[#E3E8EE] self-end">
+                            <span className="text-xs font-semibold text-[#0A2540]">إظهار «شامل الضريبة»</span>
+                            <StripeSwitch
+                              checked={(settingsMap['tax.show_badge'] ?? 'true') !== 'false'}
+                              onChange={(v) =>
+                                setSettingsMap((prev) => ({ ...prev, 'tax.show_badge': v ? 'true' : 'false' }))
+                              }
+                              label="إظهار عبارة شامل الضريبة"
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Live Preview with New Saudi Riyal Symbol */}
+                      <div className="rounded-lg bg-[#FFF7F2] border border-[#FED7AA] p-3 text-xs space-y-1">
+                        <div className="flex items-center justify-between">
+                          <span className="font-semibold text-[#9A3412]">معاينة السعر برمز الريال الجديد (مثال: 115)</span>
+                          <span className="text-sm font-black text-[#0A2540]">
+                            <SarPrice amount={previewCalc.grossAmount} />
+                          </span>
+                        </div>
+                        {previewTax.enabled && (
+                          <p className="text-[11px] text-[#9A3412]/85 flex flex-wrap items-center gap-x-2">
+                            <span>
+                              قبل الضريبة: <SarPrice amount={previewCalc.netAmount} className="font-bold" />
+                            </span>
+                            <span>•</span>
+                            <span>
+                              ضريبة {previewTax.rate}%: <SarPrice amount={previewCalc.taxAmount} className="font-bold" />
+                            </span>
+                          </p>
+                        )}
+                      </div>
+
+                      <button
+                        type="submit"
+                        disabled={settingsSaving || !status?.dbBound}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#E86011] hover:bg-[#D5520A] disabled:opacity-50 text-white text-xs font-semibold"
+                      >
+                        {settingsSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                        حفظ إعدادات الضريبة
+                      </button>
+                    </form>
+                  );
+                })()}
               </div>
 
               {/* Full Sync Utility (All products from Google Sheets) */}

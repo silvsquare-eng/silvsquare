@@ -6,12 +6,15 @@ import { useRepNumber } from '@/hooks/useRepNumber';
 import { SITE_URL } from '@/utils/seo';
 import {
   calculateCouponDiscount,
+  calculateTaxBreakdown,
   describeCoupon,
   formatSAR,
   isCouponTargeted,
   isItemEligibleForCoupon,
   resolveBestPromotionForItem,
+  resolveTaxConfig,
 } from '@/utils/pricing';
+import { SarPrice } from '@/components/SarPrice';
 
 export function QuoteCartDrawer({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
   const {
@@ -196,6 +199,12 @@ export function QuoteCartDrawer({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
     [eligibleSubtotal, appliedCoupon, pricedSubtotal]
   );
 
+  const taxConfig = useMemo(() => resolveTaxConfig(liveOverrides.settings), [liveOverrides.settings]);
+  const taxBreakdown = useMemo(
+    () => calculateTaxBreakdown(couponCalc.finalTotal, taxConfig),
+    [couponCalc.finalTotal, taxConfig]
+  );
+
   const handleApplyCoupon = async (e: React.FormEvent) => {
     e.preventDefault();
     setCouponError('');
@@ -313,11 +322,6 @@ export function QuoteCartDrawer({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
             ? `✨ Discount: -${formatSAR(couponCalc.discount, 'en')}`
             : `✨ قيمة الخصم: -${formatSAR(couponCalc.discount, 'ar')}`
         );
-        lines.push(
-          lang === 'en'
-            ? `✅ Estimated Total: ${formatSAR(couponCalc.finalTotal, 'en')}`
-            : `✅ الإجمالي التقديري بعد الخصم: ${formatSAR(couponCalc.finalTotal, 'ar')}`
-        );
       } else if (pricedSubtotal > 0 && couponCalc.minOrderMissing > 0 && appliedCoupon.minOrder) {
         lines.push(
           lang === 'en'
@@ -331,12 +335,32 @@ export function QuoteCartDrawer({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
             : 'ℹ️ كوبون خصم مُتحقّق منه يُطبّق على الأصناف المشمولة عند التسعير.'
         );
       }
-    } else if (pricedSubtotal > 0) {
-      lines.push(
-        lang === 'en'
-          ? `✅ Estimated Total: ${formatSAR(pricedSubtotal, 'en')}`
-          : `✅ الإجمالي التقديري: ${formatSAR(pricedSubtotal, 'ar')}`
-      );
+    }
+
+    if (pricedSubtotal > 0) {
+      if (taxConfig.enabled && taxConfig.rate > 0) {
+        lines.push(
+          lang === 'en'
+            ? `📄 Net (Excl. VAT): ${formatSAR(taxBreakdown.netAmount, 'en')}`
+            : `📄 قبل الضريبة: ${formatSAR(taxBreakdown.netAmount, 'ar')}`
+        );
+        lines.push(
+          lang === 'en'
+            ? `🏛️ VAT (${taxConfig.rate}%): ${formatSAR(taxBreakdown.taxAmount, 'en')}`
+            : `🏛️ ضريبة القيمة المضافة (${taxConfig.rate}%): ${formatSAR(taxBreakdown.taxAmount, 'ar')}`
+        );
+        lines.push(
+          lang === 'en'
+            ? `✅ Estimated Total (Incl. VAT): ${formatSAR(taxBreakdown.grossAmount, 'en')}`
+            : `✅ الإجمالي التقديري (شامل الضريبة): ${formatSAR(taxBreakdown.grossAmount, 'ar')}`
+        );
+      } else {
+        lines.push(
+          lang === 'en'
+            ? `✅ Estimated Total: ${formatSAR(couponCalc.finalTotal, 'en')}`
+            : `✅ الإجمالي التقديري: ${formatSAR(couponCalc.finalTotal, 'ar')}`
+        );
+      }
     }
 
     if (pricedCount > 0 && unpricedCount > 0) {
@@ -499,16 +523,16 @@ export function QuoteCartDrawer({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
                         {hasPrice ? (
                           <span className="inline-flex items-baseline gap-1.5 text-xs font-bold text-primary-accent">
                             <span className={originalLineTotal > 0 ? 'text-emerald-700' : ''}>
-                              {formatSAR(lineTotal, lang)}
+                              <SarPrice amount={lineTotal} lang={lang} />
                             </span>
                             {originalLineTotal > 0 && (
                               <span className="text-[10px] font-normal text-neutral-400 line-through">
-                                {formatSAR(originalLineTotal, lang)}
+                                <SarPrice amount={originalLineTotal} lang={lang} />
                               </span>
                             )}
                             {item.quantity > 1 && (
                               <span className="text-[10px] font-normal text-neutral-500">
-                                ({formatSAR(effectiveUnitPrice as number, lang)})
+                                (<SarPrice amount={effectiveUnitPrice as number} lang={lang} />)
                               </span>
                             )}
                           </span>
@@ -698,12 +722,14 @@ export function QuoteCartDrawer({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
               <div className="rounded-xl bg-sand/70 border border-neutral-200/80 px-3.5 py-2.5 space-y-1 text-xs">
                 <div className="flex items-center justify-between text-neutral-600">
                   <span>{t.subtotal}</span>
-                  <span className="font-semibold text-primary-dark">{formatSAR(pricedSubtotal, lang)}</span>
+                  <span className="font-semibold text-primary-dark">
+                    <SarPrice amount={pricedSubtotal} lang={lang} />
+                  </span>
                 </div>
                 {promoTotalSavings > 0 && (
                   <div className="flex items-center justify-between text-[#c94e08] font-semibold">
                     <span>{lang === 'en' ? 'Direct offer savings' : 'توفير العروض المباشرة'}</span>
-                    <span>-{formatSAR(promoTotalSavings, lang)}</span>
+                    <SarPrice amount={promoTotalSavings} lang={lang} prefix="-" />
                   </div>
                 )}
                 {couponCalc.discount > 0 && appliedCoupon && (
@@ -711,12 +737,32 @@ export function QuoteCartDrawer({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
                     <span>
                       {t.discount} ({appliedCoupon.code})
                     </span>
-                    <span>-{formatSAR(couponCalc.discount, lang)}</span>
+                    <SarPrice amount={couponCalc.discount} lang={lang} prefix="-" />
                   </div>
                 )}
-                <div className="flex items-center justify-between pt-1 border-t border-neutral-200/80 text-sm font-extrabold text-primary-dark">
-                  <span>{t.estTotal}</span>
-                  <span>{formatSAR(couponCalc.finalTotal, lang)}</span>
+                {taxConfig.enabled && taxConfig.rate > 0 && (
+                  <>
+                    <div className="flex items-center justify-between text-neutral-500 text-[11px] pt-0.5">
+                      <span>{lang === 'en' ? 'Subtotal (Excl. VAT)' : 'المجموع قبل الضريبة'}</span>
+                      <SarPrice amount={taxBreakdown.netAmount} lang={lang} />
+                    </div>
+                    <div className="flex items-center justify-between text-neutral-600 text-[11px]">
+                      <span>
+                        {lang === 'en'
+                          ? `VAT (${taxConfig.rate}%)${taxConfig.pricesIncludeTax ? ' — included' : ''}`
+                          : `ضريبة القيمة المضافة (${taxConfig.rate}%)${taxConfig.pricesIncludeTax ? ' — مشمولة' : ''}`}
+                      </span>
+                      <SarPrice amount={taxBreakdown.taxAmount} lang={lang} />
+                    </div>
+                  </>
+                )}
+                <div className="flex items-center justify-between pt-1.5 border-t border-neutral-200/80 text-sm font-extrabold text-primary-dark">
+                  <span>
+                    {taxConfig.enabled && taxConfig.rate > 0
+                      ? (lang === 'en' ? 'Total (Incl. VAT)' : 'الإجمالي شامل الضريبة')
+                      : t.estTotal}
+                  </span>
+                  <SarPrice amount={taxBreakdown.grossAmount} lang={lang} />
                 </div>
                 {unpricedCount > 0 && (
                   <p className="text-[11px] text-neutral-500 pt-0.5">

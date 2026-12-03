@@ -24,12 +24,15 @@ import { addToQuoteCart, openQuoteDrawer, useQuoteCart, type PrintType } from "@
 import { useLiveOverrides } from "@/stores/liveOverrides";
 import {
   calculateCouponDiscount,
+  calculateTaxBreakdown,
   describeCoupon,
   formatSAR,
   isItemEligibleForCoupon,
   parsePrice,
   resolveBestPromotionForItem,
+  resolveTaxConfig,
 } from "@/utils/pricing";
+import { SarPrice } from "@/components/SarPrice";
 
 export interface DetailedProduct extends Product {
   rating?: number;
@@ -276,6 +279,9 @@ export function ProductDetailsPage({
     const priceCalc = effectiveUnitPrice !== null ? calculateCouponDiscount(lineSubtotal, activeItemCoupon) : null;
     const finalDisplayTotal = priceCalc ? priceCalc.finalTotal : lineSubtotal;
     const hasAnyDiscount = Boolean(hasPromoDiscount || (priceCalc && priceCalc.discount > 0));
+    const taxConfig = resolveTaxConfig(liveOverrides.settings);
+    const taxBreakdown = calculateTaxBreakdown(finalDisplayTotal, taxConfig);
+    const originalTaxBreakdown = calculateTaxBreakdown(originalLineSubtotal, taxConfig);
 
     const buildWhatsAppLink = () => {
       const productUrl = `${SITE_URL}${urlPrefix}/catalog/${encodeURIComponent(product.id)}/`;
@@ -290,20 +296,31 @@ export function ProductDetailsPage({
           msg += `${lang === "en" ? "🔥 Direct Offer:" : "🔥 عرض مباشر:"} ${activePromo.promo.name} (${activePromo.badgeText})\n`;
         }
         if (unitPrice !== null && effectiveUnitPrice !== null) {
+          const vatTag = taxConfig.enabled
+            ? (taxConfig.pricesIncludeTax
+                ? (lang === "en" ? ` (Incl. ${taxConfig.rate}% VAT)` : ` (شامل الضريبة ${taxConfig.rate}%)`)
+                : (lang === "en" ? ` (Excl. ${taxConfig.rate}% VAT)` : ` (قبل الضريبة)`))
+            : "";
           if (hasPromoDiscount) {
-            msg += `${lang === "en" ? "💰 Unit Price:" : "💰 سعر الوحدة:"} ${formatSAR(effectiveUnitPrice, lang)} (${lang === "en" ? "was" : "بدل"} ${formatSAR(unitPrice, lang)})\n`;
+            msg += `${lang === "en" ? "💰 Unit Price:" : "💰 سعر الوحدة:"} ${formatSAR(effectiveUnitPrice, lang)}${vatTag} (${lang === "en" ? "was" : "بدل"} ${formatSAR(unitPrice, lang)})\n`;
             msg += `${lang === "en" ? "🧾 Subtotal after offer:" : "🧾 الإجمالي بعد العرض:"} ${formatSAR(lineSubtotal, lang)}\n`;
           } else {
-            msg += `${lang === "en" ? "💰 Unit Price:" : "💰 سعر الوحدة:"} ${formatSAR(unitPrice, lang)}\n`;
-            msg += `${lang === "en" ? "🧾 Subtotal:" : "🧾 الإجمالي قبل الخصم:"} ${formatSAR(lineSubtotal, lang)}\n`;
+            msg += `${lang === "en" ? "💰 Unit Price:" : "💰 سعر الوحدة:"} ${formatSAR(unitPrice, lang)}${vatTag}\n`;
+            msg += `${lang === "en" ? "🧾 Subtotal:" : "🧾 الإجمالي:"} ${formatSAR(lineSubtotal, lang)}\n`;
           }
         }
         if (activeItemCoupon) {
           msg += `${lang === "en" ? "🎟️ Coupon:" : "🎟️ كود الخصم:"} ${activeItemCoupon.code} (${describeCoupon(activeItemCoupon, lang)})\n`;
           if (priceCalc && priceCalc.discount > 0) {
             msg += `${lang === "en" ? "✨ Coupon Discount:" : "✨ خصم الكوبون:"} -${formatSAR(priceCalc.discount, lang)}\n`;
-            msg += `${lang === "en" ? "✅ Est. Total:" : "✅ الإجمالي النهائي:"} ${formatSAR(priceCalc.finalTotal, lang)}\n`;
           }
+        }
+        if (unitPrice !== null && taxConfig.enabled && taxConfig.rate > 0) {
+          msg += `${lang === "en" ? "📄 Net (Excl. VAT):" : "📄 قبل الضريبة:"} ${formatSAR(taxBreakdown.netAmount, lang)}\n`;
+          msg += `${lang === "en" ? `🏛️ VAT (${taxConfig.rate}%):` : `🏛️ ضريبة القيمة المضافة (${taxConfig.rate}%):`} ${formatSAR(taxBreakdown.taxAmount, lang)}\n`;
+          msg += `${lang === "en" ? "✅ Total (Incl. VAT):" : "✅ الإجمالي شامل الضريبة:"} ${formatSAR(taxBreakdown.grossAmount, lang)}\n`;
+        } else if (activeItemCoupon && priceCalc && priceCalc.discount > 0) {
+          msg += `${lang === "en" ? "✅ Est. Total:" : "✅ الإجمالي النهائي:"} ${formatSAR(priceCalc.finalTotal, lang)}\n`;
         }
         if (optionsSummary) {
           msg += `${lang === "en" ? "📋 Options:" : "📋 الخيارات:"} ${optionsSummary}\n`;
@@ -519,42 +536,64 @@ export function ProductDetailsPage({
                                 {unitPrice !== null && effectiveUnitPrice !== null && (
                                   <div className="mb-4 p-4 rounded-2xl bg-neutral-50 border border-neutral-200/80 flex flex-wrap items-center justify-between gap-3">
                                     <div>
-                                      <span className="block text-[11px] font-semibold text-neutral-500 mb-0.5">
-                                        {quantity > 1
-                                          ? (lang === "en" ? `Estimated total (${quantity} units)` : `الإجمالي التقديري (${quantity} وحدة)`)
-                                          : (lang === "en" ? "Unit Price" : "السعر")}
-                                      </span>
+                                      <div className="flex flex-wrap items-center gap-2 mb-0.5">
+                                        <span className="text-[11px] font-semibold text-neutral-500">
+                                          {quantity > 1
+                                            ? (lang === "en" ? `Estimated total (${quantity} units)` : `الإجمالي التقديري (${quantity} وحدة)`)
+                                            : (lang === "en" ? "Unit Price" : "السعر")}
+                                        </span>
+                                        {taxConfig.enabled && taxConfig.showBadge && (
+                                          <span className="text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/80 px-2 py-0.5 rounded-full">
+                                            {lang === "en"
+                                              ? `Incl. ${taxConfig.rate}% VAT`
+                                              : `شامل الضريبة ${taxConfig.rate}%`}
+                                          </span>
+                                        )}
+                                      </div>
                                       {hasAnyDiscount ? (
                                         <div className="flex items-baseline gap-2.5">
                                           <span className="text-2xl font-black text-emerald-700">
-                                            {formatSAR(finalDisplayTotal, lang)}
+                                            <SarPrice amount={taxBreakdown.grossAmount} lang={lang} />
                                           </span>
                                           <span className="text-sm text-neutral-400 line-through">
-                                            {formatSAR(originalLineSubtotal, lang)}
+                                            <SarPrice amount={originalTaxBreakdown.grossAmount} lang={lang} />
                                           </span>
                                         </div>
                                       ) : (
                                         <span className="text-2xl font-black text-primary-dark">
-                                          {formatSAR(lineSubtotal, lang)}
+                                          <SarPrice amount={taxBreakdown.grossAmount} lang={lang} />
                                         </span>
+                                      )}
+                                      {taxConfig.enabled && taxConfig.rate > 0 && (
+                                        <p className="text-[11px] text-neutral-500 mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                          <span>
+                                            {lang === "en" ? "Net:" : "قبل الضريبة:"}{" "}
+                                            <SarPrice amount={taxBreakdown.netAmount} lang={lang} className="font-semibold text-neutral-700" />
+                                          </span>
+                                          <span>•</span>
+                                          <span>
+                                            {lang === "en" ? `VAT (${taxConfig.rate}%):` : `الضريبة (${taxConfig.rate}%):`}{" "}
+                                            <SarPrice amount={taxBreakdown.taxAmount} lang={lang} className="font-semibold text-neutral-700" />
+                                          </span>
+                                        </p>
                                       )}
                                       {quantity > 1 && (
                                         <span className="block text-xs text-neutral-500 mt-0.5">
                                           {hasPromoDiscount ? (
                                             <>
                                               <span className="font-semibold text-emerald-700">
-                                                {lang === "en"
-                                                  ? `${formatSAR(effectiveUnitPrice, "en")} / unit`
-                                                  : `${formatSAR(effectiveUnitPrice, "ar")} للوحدة`}
+                                                <SarPrice amount={effectiveUnitPrice} lang={lang} />{" "}
+                                                {lang === "en" ? "/ unit" : "للوحدة"}
                                               </span>
                                               <span className="ms-1.5 line-through text-neutral-400">
-                                                {formatSAR(unitPrice, lang)}
+                                                <SarPrice amount={unitPrice} lang={lang} />
                                               </span>
                                             </>
                                           ) : (
-                                            lang === "en"
-                                              ? `${formatSAR(unitPrice, "en")} / unit`
-                                              : `${formatSAR(unitPrice, "ar")} للوحدة`
+                                            <>
+                                              <SarPrice amount={unitPrice} lang={lang} />{" "}
+                                              {lang === "en" ? "/ unit" : "للوحدة"}
+                                            </>
                                           )}
                                         </span>
                                       )}

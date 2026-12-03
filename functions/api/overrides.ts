@@ -103,7 +103,8 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
       db.prepare(
         `SELECT key, value FROM settings
          WHERE key IN ('catalog.show_catalog2_nav', 'catalog.catalog2_label_ar', 'catalog.catalog2_label_en')
-            OR key LIKE 'qr.%'`
+            OR key LIKE 'qr.%'
+            OR key LIKE 'tax.%'`
       ).all<{ key: string; value: string }>(),
       db.prepare(
         `SELECT id, name, badge_text, type, value, max_discount, scope,
