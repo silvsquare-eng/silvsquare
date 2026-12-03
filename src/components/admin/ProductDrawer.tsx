@@ -459,33 +459,39 @@ export function ProductDrawer({
                   </div>
 
                   {additionalImages.length > 0 && (
-                    <div className="grid grid-cols-4 gap-2">
-                      {additionalImages.map((imgUrl) => (
-                        <div
-                          key={imgUrl}
-                          className="group relative aspect-square rounded-lg overflow-hidden border border-[#E3E8EE] bg-white"
-                        >
-                          <img src={imgUrl} alt="" loading="lazy" className="w-full h-full object-cover" />
-                          <div className="absolute inset-0 bg-[#0A2540]/55 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-1.5">
+                    <div className="space-y-2">
+                      <p className="text-[11px] text-[#596780]">
+                        اضغط <strong>«تعيين رئيسية»</strong> تحت أي صورة لتبديلها مع الصورة الأساسية فوراً.
+                      </p>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                        {additionalImages.map((imgUrl, idx) => (
+                          <div
+                            key={`${imgUrl}-${idx}`}
+                            className="rounded-xl overflow-hidden border border-[#E3E8EE] bg-white flex flex-col shadow-[0_1px_2px_rgba(10,37,64,0.04)]"
+                          >
+                            <div className="relative aspect-square bg-[#F8FAFC] overflow-hidden">
+                              <img src={imgUrl} alt="" loading="lazy" className="w-full h-full object-cover" />
+                              <button
+                                type="button"
+                                onClick={() => removeExtraImage(imgUrl)}
+                                title="حذف من المعرض"
+                                aria-label="حذف الصورة الإضافية"
+                                className="absolute top-1.5 left-1.5 p-1 rounded-md bg-white/95 text-[#DC2626] hover:bg-[#FEF2F2] shadow-xs border border-[#E3E8EE]"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
                             <button
                               type="button"
                               onClick={() => promoteToMain(imgUrl)}
-                              title="تعيين كصورة رئيسية"
-                              className="p-1.5 rounded-md bg-white text-[#E86011] hover:scale-105 transition-transform"
+                              className="w-full py-1.5 px-2 bg-[#FFF7F2] hover:bg-[#E86011] text-[#C2410C] hover:text-white border-t border-[#FED7AA] text-[11px] font-bold inline-flex items-center justify-center gap-1 transition-colors"
                             >
-                              <Star className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => removeExtraImage(imgUrl)}
-                              title="حذف من المعرض"
-                              className="p-1.5 rounded-md bg-white text-[#DC2626] hover:scale-105 transition-transform"
-                            >
-                              <X className="w-3.5 h-3.5" />
+                              <Star className="w-3 h-3 fill-current" />
+                              تعيين رئيسية
                             </button>
                           </div>
-                        </div>
-                      ))}
+                        ))}
+                      </div>
                     </div>
                   )}
                 </div>

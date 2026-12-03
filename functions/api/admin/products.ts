@@ -237,9 +237,9 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     await db.prepare(
       `INSERT INTO products (
         id, catalog_group, catalog_override, name, name_en, category, category_en, description, description_en,
-        base_price, printable, coupon_excluded, main_image, additional_images, option_prices_json,
+        base_price, printable, coupon_excluded, main_image, additional_images, image_override, option_prices_json,
         model_3d, active, sort_order, sort_order_override, updated_at
-      ) VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+      ) VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, datetime('now'))
       ON CONFLICT(id) DO UPDATE SET
         catalog_override = CASE WHEN excluded.catalog_group != products.catalog_group THEN 1 ELSE products.catalog_override END,
         catalog_group = excluded.catalog_group,
@@ -252,6 +252,10 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         base_price = excluded.base_price,
         printable = excluded.printable,
         coupon_excluded = excluded.coupon_excluded,
+        image_override = CASE
+          WHEN excluded.main_image != products.main_image OR excluded.additional_images != products.additional_images
+          THEN 1 ELSE products.image_override
+        END,
         main_image = excluded.main_image,
         additional_images = excluded.additional_images,
         option_prices_json = excluded.option_prices_json,
@@ -389,6 +393,15 @@ export async function onRequestPatch(context: PagesContext): Promise<Response> {
     if ('main_image' in patch && typeof patch.main_image === 'string') {
       sets.push('main_image = ?');
       values.push(patch.main_image.trim());
+      sets.push('image_override = 1');
+    }
+    if ('additional_images' in patch && Array.isArray(patch.additional_images)) {
+      const cleanExtras = patch.additional_images.filter(
+        (u): u is string => typeof u === 'string' && u.trim().length > 0
+      );
+      sets.push('additional_images = ?');
+      values.push(JSON.stringify(cleanExtras));
+      sets.push('image_override = 1');
     }
     if ('active' in patch) {
       sets.push('active = ?');

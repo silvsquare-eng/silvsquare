@@ -66,7 +66,7 @@ function isValidImageUrl(url?: string): url is string {
     const liveOv = liveOverrides.source === "d1" ? liveOverrides.products[product.id] : undefined;
     const effectiveMainImage = liveOv?.img || product.main_image;
     const effectiveAdditionalImages =
-      liveOv?.imgs && liveOv.imgs.length > 0 ? liveOv.imgs : (product.additional_images || []);
+      liveOv?.imgs !== undefined ? liveOv.imgs : (product.additional_images || []);
     const allImages = [effectiveMainImage, ...effectiveAdditionalImages].filter(isValidImageUrl);
 
     const effectivePrice =

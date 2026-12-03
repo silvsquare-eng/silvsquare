@@ -17,6 +17,7 @@ interface OverrideRow {
   active: number;
   main_image: string;
   additional_images: string;
+  image_override?: number;
   sort_order: number;
   sort_order_override?: number;
 }
@@ -93,7 +94,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
       db.prepare(
         `SELECT id, catalog_group, catalog_override, name, name_en, category, category_en,
                 description, description_en, base_price, option_prices_json, printable, coupon_excluded, active,
-                main_image, additional_images, sort_order, sort_order_override
+                main_image, additional_images, image_override, sort_order, sort_order_override
          FROM products
          WHERE base_price IS NOT NULL
             OR printable = 0
@@ -101,6 +102,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
             OR active = 0
             OR catalog_override = 1
             OR sort_order_override = 1
+            OR image_override = 1
             OR (option_prices_json IS NOT NULL AND option_prices_json != '{}' AND option_prices_json != '')
             OR main_image LIKE 'https://r2.silvsquare.com/%'
             OR main_image LIKE '%/api/media/%'`
@@ -206,12 +208,13 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
         }
       }
       if (
-        row.main_image &&
-        (row.main_image.startsWith('https://r2.silvsquare.com/') || row.main_image.includes('/api/media/'))
+        row.image_override === 1 ||
+        (row.main_image &&
+          (row.main_image.startsWith('https://r2.silvsquare.com/') || row.main_image.includes('/api/media/')))
       ) {
-        entry.img = row.main_image;
+        if (row.main_image) entry.img = row.main_image;
         const extras = safeJsonParse<string[]>(row.additional_images, []).filter(Boolean);
-        if (extras.length > 0) entry.imgs = extras;
+        entry.imgs = extras;
       }
       if (Object.keys(entry).length > 0) {
         products[row.id] = entry;

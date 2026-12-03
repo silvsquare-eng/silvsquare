@@ -230,7 +230,7 @@ export function ProductDetailsPage({
 
     const liveOv = liveOverrides.source === "d1" ? liveOverrides.products[product.id] : undefined;
     const effectiveMainImage = liveOv?.img || product.main_image;
-    const effectiveAdditionalImages = liveOv?.imgs && liveOv.imgs.length > 0 ? liveOv.imgs : (product.additional_images || []);
+    const effectiveAdditionalImages = liveOv?.imgs !== undefined ? liveOv.imgs : (product.additional_images || []);
     const urlPrefix = lang === "en" ? "/en" : "";
     const validAdditionalImages = effectiveAdditionalImages.filter(isValidImageUrl);
 
