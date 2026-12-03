@@ -84,17 +84,30 @@ export function RepDrawer({
       return;
     }
 
+    const trimmedName = name.trim();
+    let effectiveQrName = qrName.trim();
+    // If the admin renamed the rep in the main name field while qrName was still the generic default,
+    // automatically reflect the new name on the QR page instead of shadowing it with "فريق المبيعات".
+    if (
+      rep &&
+      trimmedName &&
+      trimmedName !== rep.name &&
+      (effectiveQrName === '' || effectiveQrName === 'فريق المبيعات' || effectiveQrName === rep.name)
+    ) {
+      effectiveQrName = trimmedName;
+    }
+
     setSaving(true);
     try {
       await adminFetch('/api/admin/reps', {
         method: 'POST',
         body: JSON.stringify({
           slug: cleanPreviewSlug,
-          name: name.trim(),
+          name: trimmedName,
           phone: phone.trim(),
           active,
           showInQr,
-          qrName: qrName.trim(),
+          qrName: effectiveQrName,
           qrRole: qrRole.trim() || 'مستشار المبيعات',
           qrOrder: Number(qrOrder) || 10,
           notes: notes.trim(),

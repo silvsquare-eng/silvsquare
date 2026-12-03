@@ -239,7 +239,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
         status: 200,
         headers: {
           'Content-Type': 'application/json; charset=utf-8',
-          'Cache-Control': 'public, max-age=15, s-maxage=30',
+          'Cache-Control': 'public, max-age=5, s-maxage=10',
           'X-Robots-Tag': 'noindex, nofollow',
         },
       }

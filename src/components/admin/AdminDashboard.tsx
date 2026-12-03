@@ -458,27 +458,42 @@ export function AdminDashboard() {
     }
   };
 
-  const handleSaveInlineRepQr = async (rep: AdminRep) => {
+  const handleSaveInlineRepQr = async (rep: AdminRep, silent = false) => {
     const draft = inlineRepQrEdits[rep.slug];
     if (!draft) return;
     const nextQrName = draft.qrName.trim();
     const nextQrRole = draft.qrRole.trim() || 'مستشار المبيعات';
-    if (nextQrName === (rep.qrName || '') && nextQrRole === (rep.qrRole || 'مستشار المبيعات')) return;
+    const currentEffectiveQrName = rep.qrName || rep.name || 'فريق المبيعات';
+    if (nextQrName === currentEffectiveQrName && nextQrRole === (rep.qrRole || 'مستشار المبيعات')) {
+      setInlineRepQrEdits((prev) => {
+        const next = { ...prev };
+        delete next[rep.slug];
+        return next;
+      });
+      return;
+    }
+
+    // Also update internal name if it was still just the raw English slug
+    const nextName = !rep.name || rep.name === rep.slug ? (nextQrName || rep.name) : rep.name;
 
     try {
       await adminFetch('/api/admin/reps', {
         method: 'POST',
-        body: JSON.stringify({ ...rep, qrName: nextQrName, qrRole: nextQrRole }),
+        body: JSON.stringify({ ...rep, name: nextName, qrName: nextQrName, qrRole: nextQrRole }),
       });
       setReps((prev) =>
-        prev.map((r) => (r.slug === rep.slug ? { ...r, qrName: nextQrName, qrRole: nextQrRole } : r))
+        prev.map((r) =>
+          r.slug === rep.slug ? { ...r, name: nextName, qrName: nextQrName, qrRole: nextQrRole } : r
+        )
       );
       setInlineRepQrEdits((prev) => {
         const next = { ...prev };
         delete next[rep.slug];
         return next;
       });
-      showToast('success', `تم حفظ الاسم الظاهر في الباركود للمندوب ${rep.name || rep.slug}.`);
+      if (!silent) {
+        showToast('success', `تم حفظ الاسم «${nextQrName || nextName}» في صفحة الباركود فوراً.`);
+      }
     } catch (err) {
       showToast('error', err instanceof Error ? err.message : 'تعذّر حفظ الاسم في الباركود.');
     }
@@ -543,6 +558,15 @@ export function AdminDashboard() {
     e.preventDefault();
     setQrSaving(true);
     try {
+      // Flush any unsaved inline rep name/role edits together with page settings
+      const pendingSlugs = Object.keys(inlineRepQrEdits);
+      for (const slug of pendingSlugs) {
+        const targetRep = reps.find((r) => r.slug === slug);
+        if (targetRep) {
+          await handleSaveInlineRepQr(targetRep, true);
+        }
+      }
+
       await adminFetch('/api/admin/settings', {
         method: 'POST',
         body: JSON.stringify({
@@ -2431,6 +2455,7 @@ export function AdminDashboard() {
                                         },
                                       }))
                                     }
+                                    onBlur={() => void handleSaveInlineRepQr(r)}
                                     onKeyDown={(e) => {
                                       if (e.key === 'Enter') {
                                         e.preventDefault();
@@ -2453,6 +2478,7 @@ export function AdminDashboard() {
                                         },
                                       }))
                                     }
+                                    onBlur={() => void handleSaveInlineRepQr(r)}
                                     onKeyDown={(e) => {
                                       if (e.key === 'Enter') {
                                         e.preventDefault();

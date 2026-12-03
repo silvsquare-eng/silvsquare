@@ -642,7 +642,7 @@ const siteOrigin = Astro.site ? Astro.site.origin : 'https://catalog.silvsquare.
       applyRepFilter(salesTeam, salesTeam, true);
 
       // Sync live reps (active + showInQr) and QR page settings from /api/overrides
-      fetch('/api/overrides')
+      fetch('/api/overrides?t=' + Math.floor(Date.now() / 5000), { cache: 'no-store' })
         .then(function (res) { return res.ok ? res.json() : null; })
         .then(function (data) {
           if (!data || !data.ok) return;

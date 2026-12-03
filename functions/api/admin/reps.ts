@@ -132,7 +132,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
               phone,
               item.active === false ? 0 : 1,
               defaultShowInQr,
-              String(item.qrName || 'فريق المبيعات').trim(),
+              String(item.qrName || '').trim(),
               String(item.qrRole || 'مستشار المبيعات').trim() || 'مستشار المبيعات',
               Number.isFinite(Number(item.qrOrder)) ? Number(item.qrOrder) : idx * 10,
               String(item.notes || '').trim()
