@@ -79,13 +79,18 @@ const siteOrigin = Astro.site ? Astro.site.origin : 'https://catalog.silvsquare.
       padding: 0;
     }
 
+    html {
+      scroll-padding-bottom: calc(116px + env(safe-area-inset-bottom, 0px));
+    }
+
     body {
       font-family: 'Tajawal', sans-serif;
       background: var(--bg-gradient);
       color: var(--text-main);
       min-height: 100vh;
+      min-height: 100dvh;
       -webkit-font-smoothing: antialiased;
-      padding: 20px 16px 100px;
+      padding: 20px 16px calc(128px + env(safe-area-inset-bottom, 0px));
       display: flex;
       justify-content: center;
     }
@@ -102,6 +107,7 @@ const siteOrigin = Astro.site ? Astro.site.origin : 'https://catalog.silvsquare.
       display: flex;
       flex-direction: column;
       gap: 24px;
+      padding-bottom: 16px;
     }
 
     .header-card {
@@ -303,14 +309,14 @@ const siteOrigin = Astro.site ? Astro.site.origin : 'https://catalog.silvsquare.
 
     .sticky-footer {
       position: fixed;
-      bottom: 20px;
+      bottom: calc(16px + env(safe-area-inset-bottom, 0px));
       left: 50%;
       transform: translateX(-50%);
       width: calc(100% - 32px);
       max-width: var(--max-w);
-      background: rgba(255, 255, 255, 0.9);
+      background: rgba(255, 255, 255, 0.92);
       backdrop-filter: blur(12px);
-      padding: 12px;
+      padding: 10px 12px;
       border-radius: var(--radius-md);
       box-shadow: var(--shadow-lg);
       border: 1px solid var(--border);
@@ -321,7 +327,8 @@ const siteOrigin = Astro.site ? Astro.site.origin : 'https://catalog.silvsquare.
     }
 
     .sticky-footer .btn {
-      padding: 14px;
+      padding: 12px 14px;
+      min-height: 44px;
     }
 
     @media (max-width: 380px) {
