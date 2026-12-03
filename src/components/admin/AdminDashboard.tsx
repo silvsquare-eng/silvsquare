@@ -57,6 +57,7 @@ export function AdminDashboard() {
   const [status, setStatus] = useState<AdminStatus | null>(null);
   const [statusLoading, setStatusLoading] = useState(true);
   const [authRequired, setAuthRequired] = useState(false);
+  const [accessSyncError, setAccessSyncError] = useState('');
   const [adminKeyInput, setAdminKeyInput] = useState(() => getStoredAdminKey());
   const [toast, setToast] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
 
@@ -106,14 +107,17 @@ export function AdminDashboard() {
 
   const loadStatus = useCallback(async () => {
     setStatusLoading(true);
+    setAccessSyncError('');
     try {
       const data = await adminFetch<AdminStatus>('/api/admin/status');
       setStatus(data);
       setAuthRequired(false);
     } catch (err) {
-      const e = err as Error & { status?: number };
+      const e = err as Error & { status?: number; code?: string };
       if (e.status === 401) {
         setAuthRequired(true);
+      } else if (e.code === 'ACCESS_SESSION_REQUIRED') {
+        setAccessSyncError(e.message);
       } else {
         showToast('error', e.message || 'تعذّر الاتصال بخادم الإدارة.');
       }
@@ -544,8 +548,8 @@ export function AdminDashboard() {
               <Database className="w-3.5 h-3.5 text-[#0E9F6E]" />
               Cloudflare D1
             </span>
-            <StripeBadge tone={status?.dbBound ? 'success' : 'warning'}>
-              {status?.dbBound ? 'متصل' : 'غير مربوط'}
+            <StripeBadge tone={statusLoading ? 'neutral' : accessSyncError ? 'warning' : status?.dbBound ? 'success' : 'warning'}>
+              {statusLoading ? 'جاري الفحص' : accessSyncError ? 'توثيق Access' : status?.dbBound ? 'متصل' : 'غير مربوط'}
             </StripeBadge>
           </div>
           <a
@@ -665,6 +669,41 @@ export function AdminDashboard() {
 
         {/* Page Content */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1280px] w-full mx-auto space-y-6">
+          {/* Cloudflare Access Split-App Session Notice */}
+          {accessSyncError && (
+            <div className="rounded-xl bg-[#FEF2F2] border border-[#FECACA] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <p className="text-sm font-bold text-[#991B1B] flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4" />
+                  قاعدة البيانات D1 سليمة — لكن جلسة Cloudflare Access منفصلة بين /admin و /api/admin
+                </p>
+                <p className="text-xs text-[#991B1B]/90 leading-relaxed">
+                  الحل الدائم في Cloudflare Zero Trust: ادمج المسارين <code className="font-mono bg-white/80 px-1 rounded">catalog.silvsquare.com/admin</code> و
+                  <code className="font-mono bg-white/80 px-1 rounded">catalog.silvsquare.com/api/admin</code> داخل <strong>نفس تطبيق Access الواحد</strong> (بدل تطبيقين منفصلين).
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <a
+                  href="/api/admin/status"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#991B1B] text-white text-xs font-semibold"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  توثيق /api/admin الآن
+                </a>
+                <button
+                  type="button"
+                  onClick={() => void loadStatus()}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white border border-[#FECACA] text-[#991B1B] text-xs font-semibold"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  تحديث
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* DB Not Bound Notice */}
           {!statusLoading && status && !status.dbBound && (
             <div className="rounded-xl bg-[#FFFBEB] border border-[#FDE68A] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">

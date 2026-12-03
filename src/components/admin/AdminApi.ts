@@ -130,10 +130,26 @@ export async function adminFetch<T>(url: string, init?: RequestInit): Promise<T>
     headers['X-Admin-Key'] = key;
   }
 
-  const res = await fetch(url, { ...init, headers });
+  let res: Response;
+  try {
+    res = await fetch(url, { ...init, headers, credentials: 'same-origin' });
+  } catch {
+    const err = new Error('انتهت جلسة Cloudflare Access أو مسار /api/admin في تطبيق Access منفصل عن /admin.') as Error & {
+      code?: string;
+      status?: number;
+    };
+    err.code = 'ACCESS_SESSION_REQUIRED';
+    throw err;
+  }
+
   const ct = res.headers.get('content-type') || '';
-  if (!ct.includes('application/json')) {
-    throw new Error('واجهة D1 API غير نشطة في هذه البيئة (شغّل على Cloudflare Pages أو wrangler pages dev).');
+  if (res.redirected || res.url.includes('cloudflareaccess.com') || !ct.includes('application/json')) {
+    const err = new Error('جلسة Cloudflare Access غير مفعّلة على /api/admin — ادمج /admin و /api/admin في نفس تطبيق Access.') as Error & {
+      code?: string;
+      status?: number;
+    };
+    err.code = 'ACCESS_SESSION_REQUIRED';
+    throw err;
   }
   const data = (await res.json()) as T & { ok?: boolean; error?: string; message?: string };
   if (!res.ok) {
