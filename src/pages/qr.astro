@@ -56,7 +56,7 @@ const siteOrigin = Astro.site ? Astro.site.origin : 'https://catalog.silvsquare.
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet" />
 
-  <style>
+  <style is:global>
     :root {
       --bg-gradient: linear-gradient(135deg, #f5f7fa 0%, #e4e8ec 100%);
       --surface: rgba(255, 255, 255, 0.75);
@@ -112,7 +112,7 @@ const siteOrigin = Astro.site ? Astro.site.origin : 'https://catalog.silvsquare.
     }
 
     .header-card {
-      background: url('/qr/bk.jpg');
+      background: linear-gradient(rgba(15, 23, 42, 0.45), rgba(15, 23, 42, 0.55)), url('/qr/bk.jpg');
       background-size: cover;
       background-position: center;
       border-radius: var(--radius-lg);
