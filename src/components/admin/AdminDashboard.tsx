@@ -3131,6 +3131,80 @@ export function AdminDashboard() {
                 })()}
               </div>
 
+              {/* Google Business / Google Merchant Center Live Feed Card */}
+              <div className="bg-white rounded-xl border border-[#E3E8EE] p-5 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h2 className="text-sm font-bold text-[#0A2540]">
+                        شيت ورابط منتجات قوقل للأعمال (Google Merchant Center)
+                      </h2>
+                      <StripeBadge tone={(status?.counts.pricedCount ?? 0) > 0 ? 'success' : 'warning'}>
+                        جاهز لقبول قوقل: {status?.counts.pricedCount ?? 0} منتج مسعّر
+                      </StripeBadge>
+                    </div>
+                    <p className="text-xs text-[#596780] leading-relaxed">
+                      قوقل يربط منتجاتك بملف قوقل للأعمال (خرائط قوقل) عبر <strong>Google Merchant Center</strong> ويقبل فقط المنتجات المنشورة اللي لها <strong>سعر شامل الضريبة + صورة</strong> مع الأعمدة الـ 14 الرسمية (بدون باركود عالمي <code className="font-mono">identifier_exists=no</code>).
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <a
+                      href="/api/google-merchant?format=csv&download=1"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0A2540] hover:bg-[#1A365D] text-white text-xs font-semibold transition-colors"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      تنزيل شيت قوقل الجاهز (CSV)
+                    </a>
+                    <a
+                      href="/api/google-merchant?format=csv&include_unpriced=1&download=1"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#E3E8EE] bg-white hover:bg-[#F7F9FC] text-xs font-semibold text-[#475569]"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      قالب كل المنتجات لتعبئة الأسعار
+                    </a>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-3 border-t border-[#F1F5F9]">
+                  {[
+                    {
+                      tag: 'gmc-tsv',
+                      label: 'رابط التغذية التلقائي لـ Google Merchant (TSV — موصى به)',
+                      url: 'https://catalog.silvsquare.com/api/google-merchant?format=tsv',
+                    },
+                    {
+                      tag: 'gmc-xml',
+                      label: 'رابط التغذية التلقائي بصيغة XML',
+                      url: 'https://catalog.silvsquare.com/api/google-merchant?format=xml',
+                    },
+                  ].map((feed) => (
+                    <div
+                      key={feed.tag}
+                      className="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-[#F7F9FC] border border-[#E3E8EE]"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-semibold text-[#0A2540]">{feed.label}</p>
+                        <p className="text-[11px] font-mono text-[#596780] truncate" dir="ltr">
+                          {feed.url}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyLink(feed.url, feed.tag)}
+                        className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-[#E3E8EE] bg-white hover:bg-[#F1F5F9] text-[11px] font-semibold text-[#0A2540]"
+                      >
+                        {copiedCode === feed.tag ? (
+                          <Check className="w-3.5 h-3.5 text-[#0E9F6E]" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                        نسخ
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
               {/* Full Sync Utility (All products from Google Sheets) */}
               <div className="bg-white rounded-xl border border-[#E3E8EE] p-5 space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">

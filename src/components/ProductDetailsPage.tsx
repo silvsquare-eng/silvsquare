@@ -162,6 +162,53 @@ export function ProductDetailsPage({
       };
     }, []);
 
+    // Keep Product JSON-LD Offer price synchronized with live D1 price & active direct offers
+    // so Google Merchant Center price-verification crawler always matches the live feed 100%.
+    useEffect(() => {
+      if (typeof document === "undefined" || !product || !liveOverrides.loaded) return;
+      const ov = liveOverrides.source === "d1" ? liveOverrides.products[product.id] : undefined;
+      const baseP =
+        ov && ov.p !== undefined
+          ? (typeof ov.p === "number" && ov.p > 0 ? ov.p : null)
+          : parsePrice(product.base_price);
+      if (baseP === null) return;
+
+      const promo = resolveBestPromotionForItem(
+        {
+          id: product.id,
+          category: product.category,
+          categoryEn: product.category_en,
+          categoryDisplay: categoryDisplayName || product.category,
+        },
+        baseP,
+        liveOverrides.promotions,
+        lang
+      );
+      const effPrice =
+        promo && promo.unitSavings > 0 && promo.discountedUnitPrice !== null
+          ? promo.discountedUnitPrice
+          : baseP;
+      const grossPrice = calculateTaxBreakdown(effPrice, resolveTaxConfig(liveOverrides.settings)).grossAmount;
+
+      const scripts = document.querySelectorAll<HTMLScriptElement>('script[type="application/ld+json"]');
+      for (const script of scripts) {
+        try {
+          const parsed = JSON.parse(script.textContent || "");
+          if (parsed && parsed["@type"] === "Product" && parsed.sku === product.id && parsed.offers) {
+            const nextPrice = grossPrice.toFixed(2);
+            if (parsed.offers.price !== nextPrice || parsed.offers.priceCurrency !== "SAR") {
+              parsed.offers.price = nextPrice;
+              parsed.offers.priceCurrency = "SAR";
+              script.textContent = JSON.stringify(parsed);
+            }
+            break;
+          }
+        } catch {
+          // ignore non-matching JSON-LD blocks
+        }
+      }
+    }, [liveOverrides, product, categoryDisplayName, lang]);
+
     if (!product) {
       return (
         <div className="pt-32 text-center h-screen">
