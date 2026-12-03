@@ -129,6 +129,9 @@ export async function ensureD1Schema(db: D1Database): Promise<void> {
       name TEXT NOT NULL DEFAULT '',
       phone TEXT NOT NULL,
       active INTEGER NOT NULL DEFAULT 1,
+      show_in_qr INTEGER NOT NULL DEFAULT 1,
+      qr_role TEXT NOT NULL DEFAULT 'مستشار المبيعات',
+      qr_order INTEGER NOT NULL DEFAULT 10,
       notes TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -138,11 +141,19 @@ export async function ensureD1Schema(db: D1Database): Promise<void> {
 
   await db.batch(statements.map((sql) => db.prepare(sql)));
 
-  // Idempotent additive column for tracking products moved between catalogs via /admin/
-  try {
-    await db.prepare(`ALTER TABLE products ADD COLUMN catalog_override INTEGER NOT NULL DEFAULT 0`).run();
-  } catch {
-    // Column already exists
+  // Idempotent additive columns for existing databases
+  const additiveAlters = [
+    `ALTER TABLE products ADD COLUMN catalog_override INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE reps ADD COLUMN show_in_qr INTEGER NOT NULL DEFAULT 1`,
+    `ALTER TABLE reps ADD COLUMN qr_role TEXT NOT NULL DEFAULT 'مستشار المبيعات'`,
+    `ALTER TABLE reps ADD COLUMN qr_order INTEGER NOT NULL DEFAULT 10`,
+  ];
+  for (const sql of additiveAlters) {
+    try {
+      await db.prepare(sql).run();
+    } catch {
+      // Column already exists
+    }
   }
 }
 

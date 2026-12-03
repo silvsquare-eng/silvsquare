@@ -28,6 +28,10 @@ import {
   Flame,
   Users,
   Trash2,
+  QrCode,
+  ArrowUp,
+  ArrowDown,
+  Save,
 } from 'lucide-react';
 import {
   StripeBadge,
@@ -98,9 +102,11 @@ export function AdminDashboard() {
   const [promotionsLoading, setPromotionsLoading] = useState(false);
   const [copiedCode, setCopiedCode] = useState('');
 
-  // Sales Reps state
+  // Sales Reps & QR Page state
+  const [repsSubTab, setRepsSubTab] = useState<'reps' | 'qr'>('reps');
   const [reps, setReps] = useState<AdminRep[]>([]);
   const [repsLoading, setRepsLoading] = useState(false);
+  const [qrSaving, setQrSaving] = useState(false);
   const repsSeedAttemptedRef = useRef(false);
 
   // Settings state
@@ -450,6 +456,99 @@ export function AdminDashboard() {
     }
   };
 
+  const handleToggleRepShowInQr = async (rep: AdminRep, nextShowInQr: boolean) => {
+    try {
+      await adminFetch('/api/admin/reps', {
+        method: 'POST',
+        body: JSON.stringify({ ...rep, showInQr: nextShowInQr }),
+      });
+      setReps((prev) =>
+        prev.map((r) => (r.slug === rep.slug ? { ...r, showInQr: nextShowInQr } : r))
+      );
+      showToast(
+        'success',
+        nextShowInQr
+          ? `تم إظهار ${rep.name || rep.slug} في صفحة الباركود (/qr/).`
+          : `تم إخفاء ${rep.name || rep.slug} من صفحة الباركود (مع بقائه مفعّلاً).`
+      );
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'تعذّر تحديث الظهور في الباركود.');
+    }
+  };
+
+  const handleMoveRepQrOrder = async (rep: AdminRep, direction: 'up' | 'down') => {
+    const sorted = [...reps].sort((a, b) => (a.qrOrder - b.qrOrder) || a.slug.localeCompare(b.slug));
+    const idx = sorted.findIndex((r) => r.slug === rep.slug);
+    const swapIdx = direction === 'up' ? idx - 1 : idx + 1;
+    if (idx < 0 || swapIdx < 0 || swapIdx >= sorted.length) return;
+
+    const target = sorted[swapIdx];
+    const orderA = (swapIdx + 1) * 10;
+    const orderB = (idx + 1) * 10;
+    try {
+      await Promise.all([
+        adminFetch('/api/admin/reps', {
+          method: 'POST',
+          body: JSON.stringify({ ...rep, qrOrder: orderA }),
+        }),
+        adminFetch('/api/admin/reps', {
+          method: 'POST',
+          body: JSON.stringify({ ...target, qrOrder: orderB }),
+        }),
+      ]);
+      setReps((prev) =>
+        prev
+          .map((r) => {
+            if (r.slug === rep.slug) return { ...r, qrOrder: orderA };
+            if (r.slug === target.slug) return { ...r, qrOrder: orderB };
+            return r;
+          })
+          .sort((a, b) => (Number(b.active) - Number(a.active)) || (a.qrOrder - b.qrOrder) || a.slug.localeCompare(b.slug))
+      );
+      showToast('success', 'تم تحديث ترتيب الظهور في صفحة الباركود.');
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'تعذّر تحديث الترتيب.');
+    }
+  };
+
+  const handleSaveQrSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setQrSaving(true);
+    try {
+      await adminFetch('/api/admin/settings', {
+        method: 'POST',
+        body: JSON.stringify({
+          settings: {
+            'qr.title': settingsMap['qr.title'] || 'المربع الفضي للتعبئة والتغليف',
+            'qr.subtitle': settingsMap['qr.subtitle'] || '',
+            'qr.show_catalog_btn': settingsMap['qr.show_catalog_btn'] ?? 'true',
+            'qr.catalog_btn_text': settingsMap['qr.catalog_btn_text'] || 'تصفح كتالوج المنتجات',
+            'qr.show_sales_section': settingsMap['qr.show_sales_section'] ?? 'true',
+            'qr.sales_title': settingsMap['qr.sales_title'] || 'فريق المبيعات',
+            'qr.show_management_section': settingsMap['qr.show_management_section'] ?? 'true',
+            'qr.management_title': settingsMap['qr.management_title'] || 'الإدارة',
+            'qr.management_name': settingsMap['qr.management_name'] || 'فريق الإدارة',
+            'qr.management_role': settingsMap['qr.management_role'] || 'الإدارة العامة',
+            'qr.management_phone': settingsMap['qr.management_phone'] || '966546602454',
+            'qr.show_social_section': settingsMap['qr.show_social_section'] ?? 'true',
+            'qr.social_website': settingsMap['qr.social_website'] ?? '/',
+            'qr.social_email': settingsMap['qr.social_email'] ?? '',
+            'qr.social_maps': settingsMap['qr.social_maps'] ?? '',
+            'qr.social_instagram': settingsMap['qr.social_instagram'] ?? '',
+            'qr.social_facebook': settingsMap['qr.social_facebook'] ?? '',
+            'qr.social_tiktok': settingsMap['qr.social_tiktok'] ?? '',
+            'qr.show_sticky_footer': settingsMap['qr.show_sticky_footer'] ?? 'true',
+          },
+        }),
+      });
+      showToast('success', 'تم حفظ إعدادات صفحة الباركود (/qr/) وتطبيقها فوراً.');
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'تعذّر حفظ إعدادات صفحة الباركود.');
+    } finally {
+      setQrSaving(false);
+    }
+  };
+
   const handleToggleRepActive = async (rep: AdminRep, nextActive: boolean) => {
     try {
       await adminFetch('/api/admin/reps', {
@@ -614,7 +713,7 @@ export function AdminDashboard() {
     { id: 'overview', label: 'نظرة عامة', icon: LayoutDashboard },
     { id: 'products', label: 'المنتجات والأسعار', icon: Package, count: status?.counts.totalProducts },
     { id: 'coupons', label: 'العروض والكوبونات', icon: Flame, count: activePromotionsCount + activeCouponsCount },
-    { id: 'reps', label: 'المندوبون', icon: Users, count: activeRepsCount },
+    { id: 'reps', label: 'المندوبون والباركود', icon: Users, count: activeRepsCount },
     { id: 'media', label: 'مكتبة الصور', icon: ImageIcon },
     { id: 'settings', label: 'الإعدادات', icon: Settings },
   ];
@@ -1916,196 +2015,570 @@ export function AdminDashboard() {
             </div>
           )}
 
-          {/* ===================== TAB 4: SALES REPS ===================== */}
+          {/* ===================== TAB 4: SALES REPS & QR PAGE ===================== */}
           {activeTab === 'reps' && (
             <div className="space-y-5">
               <StripePageHeader
-                title="فريق المبيعات والمندوبون"
-                subtitle="أضف مندوباً جديداً أو فعّل وأوقف أي مندوب فوراً، وانسخ روابط الكتالوج والجملة والباركود بضغطة واحدة."
+                title="المندوبون وصفحة الباركود"
+                subtitle={
+                  repsSubTab === 'reps'
+                    ? 'فعّل وأوقف أي مندوب، وتحكّم بشكل مستقل بمين يظهر في صفحة الباركود العامة (/qr/) ومين يبقى مفعّل بروابطه فقط.'
+                    : 'تحكّم بالكامل بمحتوى وأقسام صفحة الباركود (/qr/) ومين يظهر فيها وترتيبهم فوراً بدون إعادة بناء.'
+                }
                 secondaryActions={
-                  reps.length === 0 && Object.keys(SITE_CONFIG.reps || {}).length > 0 ? (
+                  <div className="flex items-center gap-2">
+                    {reps.length === 0 && Object.keys(SITE_CONFIG.reps || {}).length > 0 && (
+                      <button
+                        type="button"
+                        disabled={!status?.dbBound}
+                        onClick={() => void handleSeedStaticReps()}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#E3E8EE] bg-white hover:bg-[#F7F9FC] text-xs font-semibold text-[#475569]"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" />
+                        استيراد المندوبين الحاليين
+                      </button>
+                    )}
+                    <a
+                      href="/qr/"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#E3E8EE] bg-white hover:bg-[#F7F9FC] text-xs font-semibold text-[#0A2540]"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      معاينة /qr/
+                    </a>
+                  </div>
+                }
+                primaryAction={
+                  repsSubTab === 'reps' ? (
                     <button
                       type="button"
                       disabled={!status?.dbBound}
-                      onClick={() => void handleSeedStaticReps()}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#E3E8EE] bg-white hover:bg-[#F7F9FC] text-xs font-semibold text-[#475569]"
+                      onClick={() => {
+                        setEditingRep(null);
+                        setRepDrawerOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0A2540] hover:bg-[#1A365D] disabled:opacity-50 text-white text-xs font-semibold transition-colors"
                     >
-                      <RefreshCw className="w-3.5 h-3.5" />
-                      استيراد المندوبين الحاليين
+                      <Plus className="w-4 h-4" />
+                      مندوب جديد
                     </button>
-                  ) : undefined
-                }
-                primaryAction={
-                  <button
-                    type="button"
-                    disabled={!status?.dbBound}
-                    onClick={() => {
-                      setEditingRep(null);
-                      setRepDrawerOpen(true);
-                    }}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0A2540] hover:bg-[#1A365D] disabled:opacity-50 text-white text-xs font-semibold transition-colors"
-                  >
-                    <Plus className="w-4 h-4" />
-                    مندوب جديد
-                  </button>
+                  ) : (
+                    <button
+                      type="submit"
+                      form="qr-page-settings-form"
+                      disabled={qrSaving || !status?.dbBound}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#E86011] hover:bg-[#D5520A] disabled:opacity-50 text-white text-xs font-semibold transition-colors"
+                    >
+                      {qrSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                      حفظ صفحة الباركود
+                    </button>
+                  )
                 }
               />
 
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                <StripeMetricCard label="إجمالي المندوبين" value={reps.length} icon={Users} />
-                <StripeMetricCard
-                  label="مفعّلون الآن"
-                  value={reps.filter((r) => r.active).length}
-                  tone="success"
-                />
-                <StripeMetricCard
-                  label="موقّفون"
-                  value={reps.filter((r) => !r.active).length}
-                  tone="warning"
-                />
-                <StripeMetricCard
-                  label="صفحة الباركود QR"
-                  value="مباشر"
-                  hint="تتحدث تلقائياً مع المندوبين الفعّالين"
-                  tone="accent"
-                  onClick={() => window.open('/qr/', '_blank', 'noopener,noreferrer')}
-                />
+              {/* Stripe Segmented Sub-tabs */}
+              <div className="inline-flex p-1 rounded-xl bg-white border border-[#E3E8EE] shadow-[0_1px_2px_rgba(10,37,64,0.04)] gap-1">
+                <button
+                  type="button"
+                  onClick={() => setRepsSubTab('reps')}
+                  className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-colors ${
+                    repsSubTab === 'reps'
+                      ? 'bg-[#0A2540] text-white'
+                      : 'text-[#596780] hover:text-[#0A2540]'
+                  }`}
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  فريق المبيعات (المندوبون)
+                  <span
+                    className={`text-[11px] px-1.5 py-0.5 rounded-md tabular-nums ${
+                      repsSubTab === 'reps' ? 'bg-white/15 text-white' : 'bg-[#F1F5F9] text-[#596780]'
+                    }`}
+                  >
+                    {reps.length}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRepsSubTab('qr')}
+                  className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-colors ${
+                    repsSubTab === 'qr'
+                      ? 'bg-[#FFF3EB] text-[#E86011]'
+                      : 'text-[#596780] hover:text-[#0A2540]'
+                  }`}
+                >
+                  <QrCode className="w-3.5 h-3.5" />
+                  التحكم بصفحة الباركود (QR)
+                  <span className="text-[11px] px-1.5 py-0.5 rounded-md bg-white/80 tabular-nums">
+                    {reps.filter((r) => r.active && r.showInQr).length} ظاهر
+                  </span>
+                </button>
               </div>
 
-              <div className="bg-white rounded-xl border border-[#E3E8EE] shadow-[0_1px_2px_rgba(10,37,64,0.04)] overflow-hidden">
-                <div tabIndex={0} role="region" aria-label="جدول المندوبين" className="overflow-x-auto">
-                  <table className="w-full border-separate border-spacing-0 text-right">
-                    <thead className="bg-[#F7F9FC] text-[11px] font-semibold text-[#596780]">
-                      <tr>
-                        <th className="py-2.5 px-4 border-b border-[#E3E8EE]">المندوب</th>
-                        <th className="py-2.5 px-4 border-b border-[#E3E8EE]">رقم واتساب</th>
-                        <th className="py-2.5 px-4 border-b border-[#E3E8EE]">الحالة</th>
-                        <th className="py-2.5 px-4 border-b border-[#E3E8EE]">نسخ الروابط المباشرة</th>
-                        <th className="py-2.5 px-4 border-b border-[#E3E8EE]">إجراءات</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#F1F5F9] text-xs">
-                      {repsLoading ? (
-                        <tr>
-                          <td colSpan={5} className="py-10 text-center text-[#596780]">
-                            <Loader2 className="w-5 h-5 animate-spin mx-auto mb-2" />
-                            جاري تحميل المندوبين...
-                          </td>
-                        </tr>
-                      ) : reps.length === 0 ? (
-                        <tr>
-                          <td colSpan={5} className="py-12 text-center text-[#596780]">
-                            لا يوجد مندوبون بعد — اضغط «مندوب جديد» للإضافة.
-                          </td>
-                        </tr>
-                      ) : (
-                        reps.map((r) => {
-                          const cat1Url = `https://catalog.silvsquare.com/catalog/?rep=${encodeURIComponent(r.slug)}`;
-                          const cat2Url = `https://catalog.silvsquare.com/catalog2/?rep=${encodeURIComponent(r.slug)}`;
-                          const qrUrl = `https://catalog.silvsquare.com/qr/?rep=${encodeURIComponent(r.slug)}`;
-                          return (
-                            <tr key={r.slug} className="hover:bg-[#F7F9FC] transition-colors">
-                              <td className="py-3 px-4 border-b border-[#F1F5F9]">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setEditingRep(r);
-                                    setRepDrawerOpen(true);
-                                  }}
-                                  className="font-bold text-[#0A2540] hover:text-[#E86011] text-right block"
-                                >
-                                  {r.name || r.slug}
-                                </button>
-                                <p className="text-[11px] font-mono text-[#596780] mt-0.5">
-                                  ?rep={r.slug}
-                                  {r.notes ? ` • ${r.notes}` : ''}
-                                </p>
-                              </td>
-                              <td className="py-3 px-4 border-b border-[#F1F5F9] font-mono text-xs text-[#0A2540]" dir="ltr">
-                                +{r.phone}
-                              </td>
-                              <td className="py-3 px-4 border-b border-[#F1F5F9]">
-                                <div className="flex items-center gap-2">
-                                  <StripeSwitch
-                                    checked={r.active}
-                                    onChange={(next) => void handleToggleRepActive(r, next)}
-                                    label={`تفعيل المندوب ${r.name || r.slug}`}
-                                  />
-                                  <StripeBadge tone={r.active ? 'success' : 'neutral'}>
-                                    {r.active ? 'فعّال' : 'موقّف'}
-                                  </StripeBadge>
-                                </div>
-                              </td>
-                              <td className="py-3 px-4 border-b border-[#F1F5F9]">
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <button
-                                    type="button"
-                                    onClick={() => void handleCopyLink(cat1Url, `cat1-${r.slug}`)}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-[#E3E8EE] bg-white hover:bg-[#F1F5F9] text-[11px] font-semibold text-[#0A2540]"
-                                  >
-                                    {copiedCode === `cat1-${r.slug}` ? (
-                                      <Check className="w-3 h-3 text-[#0E9F6E]" />
-                                    ) : (
-                                      <Copy className="w-3 h-3" />
-                                    )}
-                                    الكتالوج
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => void handleCopyLink(cat2Url, `cat2-${r.slug}`)}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-[#E3E8EE] bg-white hover:bg-[#F1F5F9] text-[11px] font-semibold text-[#0A2540]"
-                                  >
-                                    {copiedCode === `cat2-${r.slug}` ? (
-                                      <Check className="w-3 h-3 text-[#0E9F6E]" />
-                                    ) : (
-                                      <Copy className="w-3 h-3" />
-                                    )}
-                                    الجملة
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => void handleCopyLink(qrUrl, `qr-${r.slug}`)}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-[#E3E8EE] bg-white hover:bg-[#F1F5F9] text-[11px] font-semibold text-[#0A2540]"
-                                  >
-                                    {copiedCode === `qr-${r.slug}` ? (
-                                      <Check className="w-3 h-3 text-[#0E9F6E]" />
-                                    ) : (
-                                      <Copy className="w-3 h-3" />
-                                    )}
-                                    QR
-                                  </button>
-                                </div>
-                              </td>
-                              <td className="py-3 px-4 border-b border-[#F1F5F9]">
-                                <div className="flex items-center gap-2">
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setEditingRep(r);
-                                      setRepDrawerOpen(true);
-                                    }}
-                                    className="text-xs font-semibold text-[#475569] hover:text-[#0A2540]"
-                                  >
-                                    تعديل
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => void handleDeleteRep(r)}
-                                    aria-label={`حذف ${r.name || r.slug}`}
-                                    className="p-1 text-[#94A3B8] hover:text-[#DC2626] rounded"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
-                                </div>
+              {repsSubTab === 'reps' ? (
+                <>
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                    <StripeMetricCard label="إجمالي المندوبين" value={reps.length} icon={Users} />
+                    <StripeMetricCard
+                      label="مفعّلون الآن"
+                      value={reps.filter((r) => r.active).length}
+                      tone="success"
+                    />
+                    <StripeMetricCard
+                      label="ظاهرون في الباركود"
+                      value={reps.filter((r) => r.active && r.showInQr).length}
+                      hint={`${reps.filter((r) => r.active && !r.showInQr).length} مفعّل بدون ظهور في /qr/`}
+                      icon={QrCode}
+                      tone="accent"
+                      onClick={() => setRepsSubTab('qr')}
+                    />
+                    <StripeMetricCard
+                      label="موقّفون"
+                      value={reps.filter((r) => !r.active).length}
+                      tone="warning"
+                    />
+                  </div>
+
+                  <div className="bg-white rounded-xl border border-[#E3E8EE] shadow-[0_1px_2px_rgba(10,37,64,0.04)] overflow-hidden">
+                    <div tabIndex={0} role="region" aria-label="جدول المندوبين" className="overflow-x-auto">
+                      <table className="w-full border-separate border-spacing-0 text-right">
+                        <thead className="bg-[#F7F9FC] text-[11px] font-semibold text-[#596780]">
+                          <tr>
+                            <th className="py-2.5 px-4 border-b border-[#E3E8EE]">المندوب</th>
+                            <th className="py-2.5 px-4 border-b border-[#E3E8EE]">رقم واتساب</th>
+                            <th className="py-2.5 px-4 border-b border-[#E3E8EE]">التفعيل</th>
+                            <th className="py-2.5 px-4 border-b border-[#E3E8EE]">في صفحة الباركود</th>
+                            <th className="py-2.5 px-4 border-b border-[#E3E8EE]">نسخ الروابط</th>
+                            <th className="py-2.5 px-4 border-b border-[#E3E8EE]">إجراءات</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[#F1F5F9] text-xs">
+                          {repsLoading ? (
+                            <tr>
+                              <td colSpan={6} className="py-10 text-center text-[#596780]">
+                                <Loader2 className="w-5 h-5 animate-spin mx-auto mb-2" />
+                                جاري تحميل المندوبين...
                               </td>
                             </tr>
-                          );
-                        })
-                      )}
-                    </tbody>
-                  </table>
+                          ) : reps.length === 0 ? (
+                            <tr>
+                              <td colSpan={6} className="py-12 text-center text-[#596780]">
+                                لا يوجد مندوبون بعد — اضغط «مندوب جديد» للإضافة.
+                              </td>
+                            </tr>
+                          ) : (
+                            reps.map((r) => {
+                              const cat1Url = `https://catalog.silvsquare.com/catalog/?rep=${encodeURIComponent(r.slug)}`;
+                              const cat2Url = `https://catalog.silvsquare.com/catalog2/?rep=${encodeURIComponent(r.slug)}`;
+                              const qrUrl = `https://catalog.silvsquare.com/qr/?rep=${encodeURIComponent(r.slug)}`;
+                              return (
+                                <tr key={r.slug} className="hover:bg-[#F7F9FC] transition-colors">
+                                  <td className="py-3 px-4 border-b border-[#F1F5F9]">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setEditingRep(r);
+                                        setRepDrawerOpen(true);
+                                      }}
+                                      className="font-bold text-[#0A2540] hover:text-[#E86011] text-right block"
+                                    >
+                                      {r.name || r.slug}
+                                    </button>
+                                    <p className="text-[11px] font-mono text-[#596780] mt-0.5">
+                                      ?rep={r.slug}
+                                      {r.qrRole ? ` • ${r.qrRole}` : ''}
+                                    </p>
+                                  </td>
+                                  <td className="py-3 px-4 border-b border-[#F1F5F9] font-mono text-xs text-[#0A2540]" dir="ltr">
+                                    +{r.phone}
+                                  </td>
+                                  <td className="py-3 px-4 border-b border-[#F1F5F9]">
+                                    <div className="flex items-center gap-2">
+                                      <StripeSwitch
+                                        checked={r.active}
+                                        onChange={(next) => void handleToggleRepActive(r, next)}
+                                        label={`تفعيل المندوب ${r.name || r.slug}`}
+                                      />
+                                      <StripeBadge tone={r.active ? 'success' : 'neutral'}>
+                                        {r.active ? 'فعّال' : 'موقّف'}
+                                      </StripeBadge>
+                                    </div>
+                                  </td>
+                                  <td className="py-3 px-4 border-b border-[#F1F5F9]">
+                                    <div className="flex items-center gap-2">
+                                      <StripeSwitch
+                                        checked={r.active && r.showInQr}
+                                        disabled={!r.active}
+                                        onChange={(next) => void handleToggleRepShowInQr(r, next)}
+                                        label={`إظهار ${r.name || r.slug} في صفحة الباركود`}
+                                      />
+                                      <StripeBadge
+                                        tone={!r.active ? 'neutral' : r.showInQr ? 'accent' : 'warning'}
+                                      >
+                                        {!r.active ? 'موقّف' : r.showInQr ? 'ظاهر في /qr/' : 'مخفي من /qr/'}
+                                      </StripeBadge>
+                                    </div>
+                                  </td>
+                                  <td className="py-3 px-4 border-b border-[#F1F5F9]">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <button
+                                        type="button"
+                                        onClick={() => void handleCopyLink(cat1Url, `cat1-${r.slug}`)}
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-[#E3E8EE] bg-white hover:bg-[#F1F5F9] text-[11px] font-semibold text-[#0A2540]"
+                                      >
+                                        {copiedCode === `cat1-${r.slug}` ? (
+                                          <Check className="w-3 h-3 text-[#0E9F6E]" />
+                                        ) : (
+                                          <Copy className="w-3 h-3" />
+                                        )}
+                                        الكتالوج
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => void handleCopyLink(cat2Url, `cat2-${r.slug}`)}
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-[#E3E8EE] bg-white hover:bg-[#F1F5F9] text-[11px] font-semibold text-[#0A2540]"
+                                      >
+                                        {copiedCode === `cat2-${r.slug}` ? (
+                                          <Check className="w-3 h-3 text-[#0E9F6E]" />
+                                        ) : (
+                                          <Copy className="w-3 h-3" />
+                                        )}
+                                        الجملة
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => void handleCopyLink(qrUrl, `qr-${r.slug}`)}
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-[#E3E8EE] bg-white hover:bg-[#F1F5F9] text-[11px] font-semibold text-[#0A2540]"
+                                      >
+                                        {copiedCode === `qr-${r.slug}` ? (
+                                          <Check className="w-3 h-3 text-[#0E9F6E]" />
+                                        ) : (
+                                          <Copy className="w-3 h-3" />
+                                        )}
+                                        QR
+                                      </button>
+                                    </div>
+                                  </td>
+                                  <td className="py-3 px-4 border-b border-[#F1F5F9]">
+                                    <div className="flex items-center gap-2">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setEditingRep(r);
+                                          setRepDrawerOpen(true);
+                                        }}
+                                        className="text-xs font-semibold text-[#475569] hover:text-[#0A2540]"
+                                      >
+                                        تعديل
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => void handleDeleteRep(r)}
+                                        aria-label={`حذف ${r.name || r.slug}`}
+                                        className="p-1 text-[#94A3B8] hover:text-[#DC2626] rounded"
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                      </button>
+                                    </div>
+                                  </td>
+                                </tr>
+                              );
+                            })
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                  {/* Left/Right: Who Appears in /qr/ Directory */}
+                  <div className="lg:col-span-5 bg-white rounded-xl border border-[#E3E8EE] shadow-[0_1px_2px_rgba(10,37,64,0.04)] p-5 space-y-4">
+                    <div className="flex items-start justify-between gap-2 pb-3 border-b border-[#F1F5F9]">
+                      <div>
+                        <h2 className="text-sm font-bold text-[#0A2540]">من يظهر في صفحة الباركود (/qr/)</h2>
+                        <p className="text-[11px] text-[#596780] mt-0.5">
+                          اختر المندوبين اللي يظهرون للجميع في <code className="font-mono">/qr/</code> ورتّبهم. المندوب المخفي يبقى مفعّل وروابطه الخاصة شغّالة.
+                        </p>
+                      </div>
+                      <StripeBadge tone="accent">
+                        {reps.filter((r) => r.active && r.showInQr).length} / {reps.length}
+                      </StripeBadge>
+                    </div>
+
+                    {reps.length === 0 ? (
+                      <p className="text-xs text-[#596780] py-6 text-center">
+                        لا يوجد مندوبون بعد — أضف مندوباً أولاً.
+                      </p>
+                    ) : (
+                      <div className="divide-y divide-[#F1F5F9]">
+                        {[...reps]
+                          .sort((a, b) => (a.qrOrder - b.qrOrder) || a.slug.localeCompare(b.slug))
+                          .map((r, idx, arr) => (
+                            <div key={r.slug} className="py-3 flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <div className="flex flex-col gap-0.5 shrink-0">
+                                  <button
+                                    type="button"
+                                    disabled={idx === 0}
+                                    onClick={() => void handleMoveRepQrOrder(r, 'up')}
+                                    aria-label="تحريك لأعلى"
+                                    className="p-0.5 rounded hover:bg-[#F1F5F9] disabled:opacity-30 text-[#596780]"
+                                  >
+                                    <ArrowUp className="w-3 h-3" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={idx === arr.length - 1}
+                                    onClick={() => void handleMoveRepQrOrder(r, 'down')}
+                                    aria-label="تحريك لأسفل"
+                                    className="p-0.5 rounded hover:bg-[#F1F5F9] disabled:opacity-30 text-[#596780]"
+                                  >
+                                    <ArrowDown className="w-3 h-3" />
+                                  </button>
+                                </div>
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setEditingRep(r);
+                                        setRepDrawerOpen(true);
+                                      }}
+                                      className="text-xs font-bold text-[#0A2540] hover:text-[#E86011] truncate"
+                                    >
+                                      {r.name || r.slug}
+                                    </button>
+                                    {!r.active ? (
+                                      <StripeBadge tone="neutral">موقّف</StripeBadge>
+                                    ) : r.showInQr ? (
+                                      <StripeBadge tone="success">ظاهر</StripeBadge>
+                                    ) : (
+                                      <StripeBadge tone="warning">مفعّل بدون باركود</StripeBadge>
+                                    )}
+                                  </div>
+                                  <p className="text-[11px] text-[#596780] truncate">
+                                    {r.qrRole || 'مستشار المبيعات'} • <span className="font-mono">+{r.phone}</span>
+                                  </p>
+                                </div>
+                              </div>
+
+                              <StripeSwitch
+                                checked={r.active && r.showInQr}
+                                disabled={!r.active}
+                                onChange={(next) => void handleToggleRepShowInQr(r, next)}
+                                label={`ظهور ${r.name || r.slug} في الباركود`}
+                              />
+                            </div>
+                          ))}
+                      </div>
+                    )}
+
+                    <div className="pt-2 border-t border-[#F1F5F9] flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyLink('https://catalog.silvsquare.com/qr/', 'qr-main-url')}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E3E8EE] bg-[#F7F9FC] hover:bg-[#E2E8F0]/60 text-[11px] font-semibold text-[#0A2540]"
+                      >
+                        {copiedCode === 'qr-main-url' ? (
+                          <Check className="w-3.5 h-3.5 text-[#0E9F6E]" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                        نسخ رابط /qr/ العام
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!status?.dbBound}
+                        onClick={() => {
+                          setEditingRep(null);
+                          setRepDrawerOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1 text-xs font-bold text-[#E86011] hover:underline"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        إضافة مندوب
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Full QR Page Content & Sections Form */}
+                  <form
+                    id="qr-page-settings-form"
+                    onSubmit={handleSaveQrSettings}
+                    className="lg:col-span-7 bg-white rounded-xl border border-[#E3E8EE] shadow-[0_1px_2px_rgba(10,37,64,0.04)] p-5 space-y-5"
+                  >
+                    <h2 className="text-sm font-bold text-[#0A2540] pb-2 border-b border-[#F1F5F9]">
+                      محتوى وأقسام صفحة الباركود (/qr/)
+                    </h2>
+
+                    {/* Header Texts */}
+                    <div className="space-y-3">
+                      <div>
+                        <label className="block text-xs font-semibold text-[#0A2540] mb-1">العنوان الرئيسي في الصفحة</label>
+                        <input
+                          type="text"
+                          value={settingsMap['qr.title'] || ''}
+                          onChange={(e) =>
+                            setSettingsMap((prev) => ({ ...prev, 'qr.title': e.target.value }))
+                          }
+                          placeholder="المربع الفضي للتعبئة والتغليف"
+                          className="w-full rounded-lg border border-[#E3E8EE] px-3 py-2 text-xs focus:outline-none focus:border-[#0A2540]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-[#0A2540] mb-1">الوصف أسفل العنوان</label>
+                        <textarea
+                          rows={2}
+                          value={settingsMap['qr.subtitle'] || ''}
+                          onChange={(e) =>
+                            setSettingsMap((prev) => ({ ...prev, 'qr.subtitle': e.target.value }))
+                          }
+                          className="w-full rounded-lg border border-[#E3E8EE] px-3 py-2 text-xs focus:outline-none focus:border-[#0A2540]"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Section Toggles Grid */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {[
+                        { key: 'qr.show_catalog_btn', label: 'زر تصفح الكتالوج' },
+                        { key: 'qr.show_sales_section', label: 'قسم فريق المبيعات' },
+                        { key: 'qr.show_management_section', label: 'قسم الإدارة العامة' },
+                        { key: 'qr.show_social_section', label: 'قسم حسابات التواصل' },
+                        { key: 'qr.show_sticky_footer', label: 'الشريط السفلي الثابت' },
+                      ].map((sec) => {
+                        const checked = (settingsMap[sec.key] ?? 'true') !== 'false';
+                        return (
+                          <div
+                            key={sec.key}
+                            className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg bg-[#F7F9FC] border border-[#E3E8EE]"
+                          >
+                            <span className="text-xs font-semibold text-[#0A2540]">{sec.label}</span>
+                            <StripeSwitch
+                              checked={checked}
+                              onChange={(v) =>
+                                setSettingsMap((prev) => ({ ...prev, [sec.key]: v ? 'true' : 'false' }))
+                              }
+                              label={sec.label}
+                            />
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {/* Catalog Button & Sales Section Titles */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-semibold text-[#0A2540] mb-1">نص زر الكتالوج</label>
+                        <input
+                          type="text"
+                          value={settingsMap['qr.catalog_btn_text'] || ''}
+                          onChange={(e) =>
+                            setSettingsMap((prev) => ({ ...prev, 'qr.catalog_btn_text': e.target.value }))
+                          }
+                          className="w-full rounded-lg border border-[#E3E8EE] px-3 py-2 text-xs focus:outline-none focus:border-[#0A2540]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-[#0A2540] mb-1">عنوان قسم المبيعات</label>
+                        <input
+                          type="text"
+                          value={settingsMap['qr.sales_title'] || ''}
+                          onChange={(e) =>
+                            setSettingsMap((prev) => ({ ...prev, 'qr.sales_title': e.target.value }))
+                          }
+                          className="w-full rounded-lg border border-[#E3E8EE] px-3 py-2 text-xs focus:outline-none focus:border-[#0A2540]"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Management Card Settings */}
+                    <div className="pt-3 border-t border-[#F1F5F9] space-y-3">
+                      <p className="text-xs font-bold text-[#0A2540]">بيانات بطاقة الإدارة في صفحة الباركود</p>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                          <label className="block text-[11px] font-semibold text-[#596780] mb-1">الاسم</label>
+                          <input
+                            type="text"
+                            value={settingsMap['qr.management_name'] || ''}
+                            onChange={(e) =>
+                              setSettingsMap((prev) => ({ ...prev, 'qr.management_name': e.target.value }))
+                            }
+                            className="w-full rounded-lg border border-[#E3E8EE] px-2.5 py-2 text-xs focus:outline-none focus:border-[#0A2540]"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-[#596780] mb-1">المسمى</label>
+                          <input
+                            type="text"
+                            value={settingsMap['qr.management_role'] || ''}
+                            onChange={(e) =>
+                              setSettingsMap((prev) => ({ ...prev, 'qr.management_role': e.target.value }))
+                            }
+                            className="w-full rounded-lg border border-[#E3E8EE] px-2.5 py-2 text-xs focus:outline-none focus:border-[#0A2540]"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-[#596780] mb-1">رقم واتساب واتصال الإدارة</label>
+                          <input
+                            type="text"
+                            dir="ltr"
+                            value={settingsMap['qr.management_phone'] || ''}
+                            onChange={(e) =>
+                              setSettingsMap((prev) => ({ ...prev, 'qr.management_phone': e.target.value }))
+                            }
+                            className="w-full rounded-lg border border-[#E3E8EE] px-2.5 py-2 text-xs font-mono text-left focus:outline-none focus:border-[#0A2540]"
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Social Links */}
+                    <div className="pt-3 border-t border-[#F1F5F9] space-y-3">
+                      <div>
+                        <p className="text-xs font-bold text-[#0A2540]">روابط التواصل في صفحة الباركود</p>
+                        <p className="text-[11px] text-[#596780]">اترك أي خانة فاضية لإخفاء زرها من الصفحة تلقائياً.</p>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {[
+                          { key: 'qr.social_email', label: 'البريد الإلكتروني', placeholder: 'silvsquare@gmail.com' },
+                          { key: 'qr.social_maps', label: 'رابط خريطة قوقل', placeholder: 'https://maps.app.goo.gl/...' },
+                          { key: 'qr.social_instagram', label: 'إنستغرام', placeholder: 'https://instagram.com/...' },
+                          { key: 'qr.social_facebook', label: 'فيسبوك', placeholder: 'https://facebook.com/...' },
+                          { key: 'qr.social_tiktok', label: 'تيك توك', placeholder: 'https://tiktok.com/...' },
+                          { key: 'qr.social_website', label: 'رابط الموقع', placeholder: '/' },
+                        ].map((field) => (
+                          <div key={field.key}>
+                            <label className="block text-[11px] font-semibold text-[#596780] mb-1">{field.label}</label>
+                            <input
+                              type="text"
+                              dir="ltr"
+                              value={settingsMap[field.key] ?? ''}
+                              onChange={(e) =>
+                                setSettingsMap((prev) => ({ ...prev, [field.key]: e.target.value }))
+                              }
+                              placeholder={field.placeholder}
+                              className="w-full rounded-lg border border-[#E3E8EE] px-2.5 py-2 text-xs font-mono text-left focus:outline-none focus:border-[#0A2540]"
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="pt-2 flex items-center justify-end gap-2">
+                      <button
+                        type="submit"
+                        disabled={qrSaving || !status?.dbBound}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#E86011] hover:bg-[#D5520A] disabled:opacity-50 text-white text-xs font-semibold transition-colors"
+                      >
+                        {qrSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                        حفظ إعدادات صفحة الباركود
+                      </button>
+                    </div>
+                  </form>
                 </div>
-              </div>
+              )}
             </div>
           )}
 

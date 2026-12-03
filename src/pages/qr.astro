@@ -349,16 +349,16 @@ const siteOrigin = Astro.site ? Astro.site.origin : 'https://catalog.silvsquare.
       <div class="logo-container">
         <img src="/qr/logo.jpg" alt="شعار شركة المربع الفضي" class="logo-img" />
       </div>
-      <h1>المربع الفضي للتعبئة والتغليف</h1>
-      <p class="subtitle">حلول طباعة وتغليف ترفع حضور علامتك التجارية. تواصل مباشر وسريع عبر الباركود.</p>
+      <h1 id="qr-title">المربع الفضي للتعبئة والتغليف</h1>
+      <p id="qr-subtitle" class="subtitle">حلول طباعة وتغليف ترفع حضور علامتك التجارية. تواصل مباشر وسريع عبر الباركود.</p>
     </section>
 
-    <section>
+    <section id="catalog-section">
       <a id="catalog-link-btn" href="/catalog" class="btn btn-catalog">تصفح كتالوج المنتجات</a>
     </section>
 
-    <section>
-      <h2 class="section-title">فريق المبيعات</h2>
+    <section id="sales-section">
+      <h2 id="sales-section-title" class="section-title">فريق المبيعات</h2>
       <div class="card-grid" id="sales-grid">
         {salesTeam.map((rep) => (
           <div class="contact-card" data-rep-id={rep.id}>
@@ -378,24 +378,24 @@ const siteOrigin = Astro.site ? Astro.site.origin : 'https://catalog.silvsquare.
       </div>
     </section>
 
-    <section>
-      <h2 class="section-title">الإدارة</h2>
+    <section id="management-section">
+      <h2 id="management-section-title" class="section-title">الإدارة</h2>
       <div class="contact-card">
         <div class="card-header">
           <div class="avatar" style="background: #2d3748;">أ</div>
           <div class="user-info">
-            <h3>فريق الإدارة</h3>
-            <p>الإدارة العامة</p>
+            <h3 id="management-name">فريق الإدارة</h3>
+            <p id="management-role">الإدارة العامة</p>
           </div>
         </div>
         <div class="btn-group">
-          <a href={`https://wa.me/${managementPhone}`} class="btn btn-whatsapp" target="_blank" rel="noopener noreferrer">واتساب</a>
-          <a href={`tel:+${managementPhone}`} class="btn btn-call">اتصال</a>
+          <a id="management-wa-btn" href={`https://wa.me/${managementPhone}`} class="btn btn-whatsapp" target="_blank" rel="noopener noreferrer">واتساب</a>
+          <a id="management-call-btn" href={`tel:+${managementPhone}`} class="btn btn-call">اتصال</a>
         </div>
       </div>
     </section>
 
-    <section>
+    <section id="social-section">
       <h2 class="section-title">حسابات التواصل</h2>
       <div class="social-grid">
         <a id="website-link-btn" class="social-btn" href="/" target="_blank" rel="noopener">
@@ -407,7 +407,7 @@ const siteOrigin = Astro.site ? Astro.site.origin : 'https://catalog.silvsquare.
           <span>الموقع</span>
         </a>
 
-        <a class="social-btn" href="mailto:silvsquare@gmail.com" target="_blank" rel="noopener">
+        <a id="social-email-btn" class="social-btn" href="mailto:silvsquare@gmail.com" target="_blank" rel="noopener">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path>
             <polyline points="22,6 12,13 2,6"></polyline>
@@ -415,7 +415,7 @@ const siteOrigin = Astro.site ? Astro.site.origin : 'https://catalog.silvsquare.
           <span>البريد</span>
         </a>
 
-        <a class="social-btn" href="https://maps.app.goo.gl/nsAAD38NCq2RN9oKA" target="_blank" rel="noopener">
+        <a id="social-maps-btn" class="social-btn" href="https://maps.app.goo.gl/nsAAD38NCq2RN9oKA" target="_blank" rel="noopener">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
             <circle cx="12" cy="10" r="3"></circle>
@@ -423,7 +423,7 @@ const siteOrigin = Astro.site ? Astro.site.origin : 'https://catalog.silvsquare.
           <span>الخريطة</span>
         </a>
 
-        <a class="social-btn" href="https://www.instagram.com/silvsquare?igsh=MWt0MGdkOGJvd2R5" target="_blank" rel="noopener">
+        <a id="social-instagram-btn" class="social-btn" href="https://www.instagram.com/silvsquare?igsh=MWt0MGdkOGJvd2R5" target="_blank" rel="noopener">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <rect x="2" y="2" width="20" height="20" rx="5"></rect>
             <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path>
@@ -432,14 +432,14 @@ const siteOrigin = Astro.site ? Astro.site.origin : 'https://catalog.silvsquare.
           <span>إنستغرام</span>
         </a>
 
-        <a class="social-btn" href="https://www.facebook.com/silvsquare/" target="_blank" rel="noopener">
+        <a id="social-facebook-btn" class="social-btn" href="https://www.facebook.com/silvsquare/" target="_blank" rel="noopener">
           <svg viewBox="0 0 24 24" fill="currentColor">
             <path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"></path>
           </svg>
           <span>فيسبوك</span>
         </a>
 
-        <a class="social-btn" href="https://www.tiktok.com/@silvsquare?_r=1&_t=ZS-97r6PMgDyxM" target="_blank" rel="noopener">
+        <a id="social-tiktok-btn" class="social-btn" href="https://www.tiktok.com/@silvsquare?_r=1&_t=ZS-97r6PMgDyxM" target="_blank" rel="noopener">
           <svg viewBox="0 0 24 24" fill="currentColor">
             <path d="M12.53.02C13.84 0 15.14.01 16.44 0c.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93v7.2c0 1.61-.6 3.2-1.72 4.31-1.13 1.13-2.73 1.72-4.34 1.73-1.62.01-3.2-.58-4.32-1.7-1.13-1.13-1.72-2.72-1.73-4.33-.01-1.61.58-3.2 1.7-4.32 1.12-1.12 2.7-1.71 4.31-1.72h.18v4.04c-1.35.01-2.45 1.11-2.46 2.46 0 1.35 1.1 2.45 2.45 2.46 1.35 0 2.45-1.1 2.46-2.46V.02z" />
           </svg>
@@ -449,9 +449,9 @@ const siteOrigin = Astro.site ? Astro.site.origin : 'https://catalog.silvsquare.
     </section>
   </main>
 
-  <div class="sticky-footer">
+  <div id="sticky-footer" class="sticky-footer">
     <a href={`https://wa.me/${salesTeam[0]?.phone || managementPhone}`} id="sticky-sales-btn" class="btn btn-whatsapp" target="_blank" rel="noopener noreferrer">المبيعات</a>
-    <a href={`https://wa.me/${managementPhone}`} class="btn btn-call" style="background: var(--text-main); color: white;" target="_blank" rel="noopener noreferrer">الإدارة</a>
+    <a href={`https://wa.me/${managementPhone}`} id="sticky-management-btn" class="btn btn-call" style="background: var(--text-main); color: white;" target="_blank" rel="noopener noreferrer">الإدارة</a>
   </div>
 
   <script is:inline define:vars={{ salesTeam }}>
@@ -483,20 +483,117 @@ const siteOrigin = Astro.site ? Astro.site.origin : 'https://catalog.silvsquare.
         });
       }
 
-      function applyRepFilter(teamList) {
+      function applyQrSettings(s) {
+        if (!s || typeof s !== 'object') return;
+        function isOn(key, defVal) {
+          if (s[key] === undefined || s[key] === '') return defVal;
+          var v = String(s[key]).trim().toLowerCase();
+          return v !== 'false' && v !== '0' && v !== 'no';
+        }
+        function setText(id, val) {
+          var el = document.getElementById(id);
+          if (el && val && String(val).trim()) el.textContent = String(val).trim();
+        }
+        function setVisible(id, visible) {
+          var el = document.getElementById(id);
+          if (el) el.style.display = visible ? '' : 'none';
+        }
+
+        setText('qr-title', s['qr.title']);
+        setText('qr-subtitle', s['qr.subtitle']);
+        setText('catalog-link-btn', s['qr.catalog_btn_text']);
+        setVisible('catalog-section', isOn('qr.show_catalog_btn', true));
+
+        setText('sales-section-title', s['qr.sales_title']);
+        if (!isOn('qr.show_sales_section', true)) {
+          setVisible('sales-section', false);
+        }
+
+        setVisible('management-section', isOn('qr.show_management_section', true));
+        setText('management-section-title', s['qr.management_title']);
+        setText('management-name', s['qr.management_name']);
+        setText('management-role', s['qr.management_role']);
+
+        if (s['qr.management_phone'] && String(s['qr.management_phone']).trim()) {
+          var mgmtNum = normalizePhone(s['qr.management_phone']);
+          if (mgmtNum.length >= 9) {
+            var mgmtWa = document.getElementById('management-wa-btn');
+            if (mgmtWa) mgmtWa.href = 'https://wa.me/' + mgmtNum;
+            var mgmtCall = document.getElementById('management-call-btn');
+            if (mgmtCall) mgmtCall.href = 'tel:+' + mgmtNum;
+            var stickyMgmt = document.getElementById('sticky-management-btn');
+            if (stickyMgmt) stickyMgmt.href = 'https://wa.me/' + mgmtNum;
+          }
+        }
+
+        setVisible('social-section', isOn('qr.show_social_section', true));
+        var socialPairs = [
+          ['website-link-btn', 'qr.social_website', ''],
+          ['social-email-btn', 'qr.social_email', 'mailto:'],
+          ['social-maps-btn', 'qr.social_maps', ''],
+          ['social-instagram-btn', 'qr.social_instagram', ''],
+          ['social-facebook-btn', 'qr.social_facebook', ''],
+          ['social-tiktok-btn', 'qr.social_tiktok', ''],
+        ];
+        socialPairs.forEach(function (pair) {
+          var el = document.getElementById(pair[0]);
+          if (!el || s[pair[1]] === undefined) return;
+          var rawVal = String(s[pair[1]]).trim();
+          if (!rawVal) {
+            el.style.display = 'none';
+          } else {
+            el.style.display = '';
+            if (pair[2] === 'mailto:' && rawVal.indexOf('mailto:') !== 0) {
+              el.href = 'mailto:' + rawVal;
+            } else {
+              el.href = rawVal;
+            }
+          }
+        });
+
+        setVisible('sticky-footer', isOn('qr.show_sticky_footer', true));
+      }
+
+      function applyRepFilter(allActiveTeam, qrVisibleTeam, showSalesSection) {
         var grid = document.getElementById('sales-grid');
-        if (grid && Array.isArray(teamList)) {
+        var salesSection = document.getElementById('sales-section');
+        var matched = null;
+
+        if (repId) {
+          var lower = repId.toLowerCase();
+          var normalizedInput = normalizePhone(repId);
+          for (var i = 0; i < allActiveTeam.length; i++) {
+            if (allActiveTeam[i].id.toLowerCase() === lower) {
+              matched = allActiveTeam[i];
+              break;
+            }
+          }
+          if (!matched && normalizedInput.length >= 9) {
+            for (var j = 0; j < allActiveTeam.length; j++) {
+              var repPhone = normalizePhone(allActiveTeam[j].phone);
+              if (repPhone === normalizedInput || repPhone.slice(-normalizedInput.length) === normalizedInput) {
+                matched = allActiveTeam[j];
+                break;
+              }
+            }
+          }
+        }
+
+        var cardsToRender = matched ? [matched] : qrVisibleTeam;
+
+        if (grid && Array.isArray(cardsToRender)) {
           grid.innerHTML = '';
-          teamList.forEach(function (rep) {
+          cardsToRender.forEach(function (rep) {
             var card = document.createElement('div');
             card.className = 'contact-card';
             card.setAttribute('data-rep-id', rep.id);
             var safeName = rep.name || 'فريق المبيعات';
+            var safeRole = rep.role || 'مستشار المبيعات';
             var initial = safeName.trim().charAt(0) || 'م';
             card.innerHTML =
               '<div class="card-header">' +
                 '<div class="avatar"></div>' +
-                '<div class="user-info"><h3></h3><p>مستشار المبيعات</p></div>' +
+                '<div class="user-info"><h3></h3><p></p></div>' +
               '</div>' +
               '<div class="btn-group">' +
                 '<a class="btn btn-whatsapp" target="_blank" rel="noopener noreferrer">واتساب</a>' +
@@ -504,89 +601,91 @@ const siteOrigin = Astro.site ? Astro.site.origin : 'https://catalog.silvsquare.
               '</div>';
             card.querySelector('.avatar').textContent = initial;
             card.querySelector('h3').textContent = safeName;
+            card.querySelector('.user-info p').textContent = safeRole;
             card.querySelector('.btn-whatsapp').href = 'https://wa.me/' + encodeURIComponent(rep.phone);
             card.querySelector('.btn-call').href = 'tel:+' + encodeURIComponent(rep.phone);
             grid.appendChild(card);
           });
         }
 
-        if (!repId) return;
-
-        var lower = repId.toLowerCase();
-        var normalizedInput = normalizePhone(repId);
-        var cards = document.querySelectorAll('#sales-grid .contact-card');
-        var matched = null;
-
-        for (var i = 0; i < teamList.length; i++) {
-          if (teamList[i].id.toLowerCase() === lower) {
-            matched = teamList[i];
-            break;
-          }
+        if (salesSection) {
+          var shouldShowSales = matched ? true : (showSalesSection && cardsToRender.length > 0);
+          salesSection.style.display = shouldShowSales ? '' : 'none';
         }
 
-        if (!matched && normalizedInput.length >= 9) {
-          for (var j = 0; j < teamList.length; j++) {
-            var repPhone = normalizePhone(teamList[j].phone);
-            if (repPhone === normalizedInput || repPhone.slice(-normalizedInput.length) === normalizedInput) {
-              matched = teamList[j];
-              break;
-            }
-          }
-        }
-
+        var stickySales = document.getElementById('sticky-sales-btn');
         if (matched) {
-          var matchedLower = matched.id.toLowerCase();
-          cards.forEach(function (card) {
-            var id = (card.getAttribute('data-rep-id') || '').toLowerCase();
-            if (id !== matchedLower) card.style.display = 'none';
-          });
-          var stickySales = document.getElementById('sticky-sales-btn');
           if (stickySales) stickySales.href = 'https://wa.me/' + matched.phone;
-
           try {
             localStorage.setItem('sales_rep', matched.id);
           } catch (e) {}
-
           var encodedRep = encodeURIComponent(matched.id);
           var catBtn = document.getElementById('catalog-link-btn');
           if (catBtn) catBtn.href = '/catalog?rep=' + encodedRep;
           var webBtn = document.getElementById('website-link-btn');
           if (webBtn) webBtn.href = '/?rep=' + encodedRep;
+        } else if (stickySales && cardsToRender.length > 0) {
+          stickySales.href = 'https://wa.me/' + cardsToRender[0].phone;
         }
       }
 
-      applyRepFilter(salesTeam);
+      applyRepFilter(salesTeam, salesTeam, true);
 
-      // Sync live D1 reps so added/updated/deactivated reps reflect immediately on /qr/
+      // Sync live reps (active + showInQr) and QR page settings from /api/overrides
       fetch('/api/overrides')
         .then(function (res) { return res.ok ? res.json() : null; })
         .then(function (data) {
-          if (!data || !data.ok || !data.reps || typeof data.reps !== 'object') return;
-          var liveReps = data.reps;
-          if (Object.keys(liveReps).length === 0) return;
+          if (!data || !data.ok) return;
+
+          var s = data.settings || {};
+          applyQrSettings(s);
+          var showSales = s['qr.show_sales_section'] === undefined
+            ? true
+            : String(s['qr.show_sales_section']).trim().toLowerCase() !== 'false';
+
+          var liveReps = data.reps && typeof data.reps === 'object' ? data.reps : {};
+          if (Object.keys(liveReps).length === 0) {
+            applyRepFilter(salesTeam, salesTeam, showSales);
+            return;
+          }
 
           var mergedMap = {};
-          salesTeam.forEach(function (r) {
-            mergedMap[r.id.toLowerCase()] = { id: r.id, name: r.name, phone: r.phone };
+          salesTeam.forEach(function (r, idx) {
+            mergedMap[r.id.toLowerCase()] = {
+              id: r.id,
+              name: r.name,
+              role: r.role || 'مستشار المبيعات',
+              phone: r.phone,
+              showInQr: true,
+              qrOrder: (idx + 1) * 10,
+            };
           });
 
           Object.keys(liveReps).forEach(function (slug) {
             var entry = liveReps[slug];
             var key = slug.toLowerCase();
-            if (key === 'bumohamed') return;
             if (entry && entry.active === false) {
               delete mergedMap[key];
             } else if (entry && entry.phone) {
               mergedMap[key] = {
                 id: slug,
                 name: entry.name || 'فريق المبيعات',
+                role: entry.qrRole || 'مستشار المبيعات',
                 phone: normalizePhone(entry.phone),
+                showInQr: entry.showInQr !== false,
+                qrOrder: typeof entry.qrOrder === 'number' ? entry.qrOrder : 10,
               };
             }
           });
 
-          var nextTeam = Object.keys(mergedMap).map(function (k) { return mergedMap[k]; });
-          applyRepFilter(nextTeam);
+          var allActive = Object.keys(mergedMap)
+            .map(function (k) { return mergedMap[k]; })
+            .sort(function (a, b) {
+              return (a.qrOrder - b.qrOrder) || a.id.localeCompare(b.id);
+            });
+          var qrVisible = allActive.filter(function (r) { return r.showInQr; });
+
+          applyRepFilter(allActive, qrVisible, showSales);
         })
         .catch(function () {});
     })();

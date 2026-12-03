@@ -82,6 +82,9 @@ CREATE TABLE IF NOT EXISTS reps (
   name TEXT NOT NULL DEFAULT '',
   phone TEXT NOT NULL,
   active INTEGER NOT NULL DEFAULT 1,
+  show_in_qr INTEGER NOT NULL DEFAULT 1,
+  qr_role TEXT NOT NULL DEFAULT 'مستشار المبيعات',
+  qr_order INTEGER NOT NULL DEFAULT 10,
   notes TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))

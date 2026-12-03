@@ -5,6 +5,9 @@ interface RepRow {
   name: string;
   phone: string;
   active: number;
+  show_in_qr?: number;
+  qr_role?: string;
+  qr_order?: number;
   notes: string;
   created_at: string;
   updated_at: string;
@@ -37,6 +40,9 @@ function serializeRep(row: RepRow) {
     name: row.name || '',
     phone: row.phone,
     active: row.active !== 0,
+    showInQr: row.show_in_qr !== 0,
+    qrRole: row.qr_role || 'مستشار المبيعات',
+    qrOrder: Number.isFinite(Number(row.qr_order)) ? Number(row.qr_order) : 10,
     notes: row.notes || '',
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -47,13 +53,13 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
   const { env } = context;
   const db = getDb(env);
   if (!db) {
-    return jsonResponse({ ok: false, error: 'DB_NOT_BOUND', message: 'قاعدة البيانات D1 غير مربوطة بعد.' }, 503);
+    return jsonResponse({ ok: false, error: 'DB_NOT_BOUND', message: 'قاعدة البيانات غير مربوطة بعد.' }, 503);
   }
 
   try {
     await ensureD1Schema(db);
     const res = await db
-      .prepare('SELECT * FROM reps ORDER BY active DESC, updated_at DESC, slug ASC')
+      .prepare('SELECT * FROM reps ORDER BY active DESC, qr_order ASC, slug ASC')
       .all<RepRow>();
 
     return jsonResponse({
@@ -72,43 +78,67 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   const { request, env } = context;
   const db = getDb(env);
   if (!db) {
-    return jsonResponse({ ok: false, error: 'DB_NOT_BOUND', message: 'قاعدة البيانات D1 غير مربوطة بعد.' }, 503);
+    return jsonResponse({ ok: false, error: 'DB_NOT_BOUND', message: 'قاعدة البيانات غير مربوطة بعد.' }, 503);
   }
 
   try {
     await ensureD1Schema(db);
     const body = (await request.json().catch(() => ({}))) as {
       action?: string;
-      reps?: { slug: string; name?: string; phone: string; active?: boolean; notes?: string }[];
+      reps?: {
+        slug: string;
+        name?: string;
+        phone: string;
+        active?: boolean;
+        showInQr?: boolean;
+        qrRole?: string;
+        qrOrder?: number;
+        notes?: string;
+      }[];
       slug?: string;
       name?: string;
       phone?: string;
       active?: boolean;
+      showInQr?: boolean;
+      qrRole?: string;
+      qrOrder?: number;
       notes?: string;
     };
 
-    // Bulk seed existing static reps into D1 without overwriting existing D1 entries
+    // Bulk seed existing static reps without overwriting existing entries
     if (body.action === 'seed' && Array.isArray(body.reps)) {
       const statements = [];
+      let idx = 0;
       for (const item of body.reps) {
         const slug = normalizeSlug(item.slug || '');
         const phone = normalizeSaudiPhone(item.phone || '');
         if (!slug || phone.length < 9) continue;
+        idx += 1;
+        const defaultShowInQr = slug === 'bumohamed' ? 0 : item.showInQr === false ? 0 : 1;
         statements.push(
           db
             .prepare(
-              `INSERT INTO reps (slug, name, phone, active, notes, updated_at)
-               VALUES (?1, ?2, ?3, ?4, ?5, datetime('now'))
+              `INSERT INTO reps (slug, name, phone, active, show_in_qr, qr_role, qr_order, notes, updated_at)
+               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, datetime('now'))
                ON CONFLICT(slug) DO NOTHING`
             )
-            .bind(slug, String(item.name || '').trim(), phone, item.active === false ? 0 : 1, String(item.notes || '').trim())
+            .bind(
+              slug,
+              String(item.name || '').trim(),
+              phone,
+              item.active === false ? 0 : 1,
+              defaultShowInQr,
+              String(item.qrRole || 'مستشار المبيعات').trim() || 'مستشار المبيعات',
+              Number.isFinite(Number(item.qrOrder)) ? Number(item.qrOrder) : idx * 10,
+              String(item.notes || '').trim()
+            )
         );
       }
       if (statements.length > 0) {
         await db.batch(statements);
       }
       const res = await db
-        .prepare('SELECT * FROM reps ORDER BY active DESC, updated_at DESC, slug ASC')
+        .prepare('SELECT * FROM reps ORDER BY active DESC, qr_order ASC, slug ASC')
         .all<RepRow>();
       return jsonResponse({
         ok: true,
@@ -144,19 +174,25 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     const name = String(body.name || '').trim();
     const notes = String(body.notes || '').trim();
     const active = body.active === false ? 0 : 1;
+    const showInQr = body.showInQr === false ? 0 : 1;
+    const qrRole = String(body.qrRole || '').trim() || 'مستشار المبيعات';
+    const qrOrder = Number.isFinite(Number(body.qrOrder)) ? Math.round(Number(body.qrOrder)) : 10;
 
     await db
       .prepare(
-        `INSERT INTO reps (slug, name, phone, active, notes, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, datetime('now'))
+        `INSERT INTO reps (slug, name, phone, active, show_in_qr, qr_role, qr_order, notes, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, datetime('now'))
          ON CONFLICT(slug) DO UPDATE SET
            name = excluded.name,
            phone = excluded.phone,
            active = excluded.active,
+           show_in_qr = excluded.show_in_qr,
+           qr_role = excluded.qr_role,
+           qr_order = excluded.qr_order,
            notes = excluded.notes,
            updated_at = datetime('now')`
       )
-      .bind(slug, name, phone, active, notes)
+      .bind(slug, name, phone, active, showInQr, qrRole, qrOrder, notes)
       .run();
 
     const saved = await db.prepare('SELECT * FROM reps WHERE slug = ?1').bind(slug).first<RepRow>();
@@ -176,7 +212,7 @@ export async function onRequestDelete(context: PagesContext): Promise<Response> 
   const { request, env } = context;
   const db = getDb(env);
   if (!db) {
-    return jsonResponse({ ok: false, error: 'DB_NOT_BOUND', message: 'قاعدة البيانات D1 غير مربوطة بعد.' }, 503);
+    return jsonResponse({ ok: false, error: 'DB_NOT_BOUND', message: 'قاعدة البيانات غير مربوطة بعد.' }, 503);
   }
 
   try {

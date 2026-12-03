@@ -40,6 +40,9 @@ interface RepRow {
   name: string;
   phone: string;
   active: number;
+  show_in_qr?: number;
+  qr_role?: string;
+  qr_order?: number;
 }
 
 function isWithinRiyadhWindow(startsAt?: string | null, endsAt?: string | null): boolean {
@@ -98,7 +101,8 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
       ).all<OverrideRow>(),
       db.prepare(
         `SELECT key, value FROM settings
-         WHERE key IN ('catalog.show_catalog2_nav', 'catalog.catalog2_label_ar', 'catalog.catalog2_label_en')`
+         WHERE key IN ('catalog.show_catalog2_nav', 'catalog.catalog2_label_ar', 'catalog.catalog2_label_en')
+            OR key LIKE 'qr.%'`
       ).all<{ key: string; value: string }>(),
       db.prepare(
         `SELECT id, name, badge_text, type, value, max_discount, scope,
@@ -108,7 +112,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
          WHERE active = 1
          ORDER BY priority ASC, updated_at DESC`
       ).all<PromotionRow>(),
-      db.prepare(`SELECT slug, name, phone, active FROM reps ORDER BY slug ASC`).all<RepRow>(),
+      db.prepare(`SELECT slug, name, phone, active, show_in_qr, qr_role, qr_order FROM reps ORDER BY qr_order ASC, slug ASC`).all<RepRow>(),
     ]);
 
     const products: Record<
@@ -202,13 +206,19 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
         stackableWithCoupon: p.stackable_with_coupon !== 0,
       }));
 
-    const reps: Record<string, { phone: string; name?: string; active: boolean }> = {};
+    const reps: Record<
+      string,
+      { phone: string; name?: string; active: boolean; showInQr: boolean; qrRole?: string; qrOrder?: number }
+    > = {};
     for (const r of repsRes.results || []) {
       if (!r.slug) continue;
       reps[r.slug.toLowerCase()] = {
         phone: r.phone,
         ...(r.name ? { name: r.name } : {}),
         active: r.active !== 0,
+        showInQr: r.show_in_qr !== 0,
+        ...(r.qr_role ? { qrRole: r.qr_role } : {}),
+        qrOrder: Number.isFinite(Number(r.qr_order)) ? Number(r.qr_order) : 10,
       };
     }
 

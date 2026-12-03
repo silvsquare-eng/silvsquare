@@ -98,6 +98,9 @@ export interface LiveRepOverride {
   phone: string;
   name?: string;
   active: boolean;
+  showInQr?: boolean;
+  qrRole?: string;
+  qrOrder?: number;
 }
 
 let liveRepsOverrides: Record<string, LiveRepOverride> = {};

@@ -20,6 +20,9 @@ export function RepDrawer({
   const [phone, setPhone] = useState('');
   const [notes, setNotes] = useState('');
   const [active, setActive] = useState(true);
+  const [showInQr, setShowInQr] = useState(true);
+  const [qrRole, setQrRole] = useState('مستشار المبيعات');
+  const [qrOrder, setQrOrder] = useState('10');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [copiedUrl, setCopiedUrl] = useState('');
@@ -34,12 +37,18 @@ export function RepDrawer({
       setPhone(rep.phone || '');
       setNotes(rep.notes || '');
       setActive(rep.active);
+      setShowInQr(rep.showInQr !== false);
+      setQrRole(rep.qrRole || 'مستشار المبيعات');
+      setQrOrder(String(rep.qrOrder ?? 10));
     } else {
       setSlug('');
       setName('');
       setPhone('');
       setNotes('');
       setActive(true);
+      setShowInQr(true);
+      setQrRole('مستشار المبيعات');
+      setQrOrder('10');
     }
   }, [open, rep]);
 
@@ -81,6 +90,9 @@ export function RepDrawer({
           name: name.trim(),
           phone: phone.trim(),
           active,
+          showInQr,
+          qrRole: qrRole.trim() || 'مستشار المبيعات',
+          qrOrder: Number(qrOrder) || 10,
           notes: notes.trim(),
         }),
       });
@@ -208,8 +220,48 @@ export function RepDrawer({
           </div>
         </div>
 
+        {/* QR Directory Visibility & Display Role */}
+        <div className="rounded-xl border border-[#E3E8EE] bg-[#F7F9FC] p-3.5 space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-bold text-[#0A2540]">إظهار المندوب في صفحة الباركود العامة (/qr/)</p>
+              <p className="text-[11px] text-[#596780] mt-0.5">
+                لو مقفل، يبقى المندوب مفعّل وروابطه المباشرة شغّالة، لكن ما يظهر في قائمة /qr/ العامة.
+              </p>
+            </div>
+            <StripeSwitch
+              checked={showInQr}
+              onChange={setShowInQr}
+              label="إظهار في صفحة الباركود"
+            />
+          </div>
+
+          <div className="grid grid-cols-3 gap-2.5 pt-2 border-t border-[#E3E8EE]">
+            <div className="col-span-2">
+              <label className="block text-[11px] font-semibold text-[#596780] mb-1">المسمى الوظيفي في صفحة الباركود</label>
+              <input
+                type="text"
+                value={qrRole}
+                onChange={(e) => setQrRole(e.target.value)}
+                placeholder="مستشار المبيعات"
+                className="w-full rounded-lg border border-[#E3E8EE] bg-white px-2.5 py-1.5 text-xs focus:outline-none focus:border-[#0A2540]"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-[#596780] mb-1">الترتيب</label>
+              <input
+                type="number"
+                value={qrOrder}
+                onChange={(e) => setQrOrder(e.target.value)}
+                dir="ltr"
+                className="w-full rounded-lg border border-[#E3E8EE] bg-white px-2.5 py-1.5 text-xs font-mono text-left focus:outline-none focus:border-[#0A2540]"
+              />
+            </div>
+          </div>
+        </div>
+
         <div>
-          <label className="block text-xs font-semibold text-[#0A2540] mb-1">ملاحظة / المنطقة (اختياري)</label>
+          <label className="block text-xs font-semibold text-[#0A2540] mb-1">ملاحظة داخلية (اختياري)</label>
           <input
             type="text"
             value={notes}

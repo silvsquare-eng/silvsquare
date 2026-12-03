@@ -7,6 +7,26 @@ const DEFAULT_SETTINGS: Record<string, string> = {
   'catalog.catalog2_label_en': 'Wholesale Catalog',
   'links.whatsapp': '966542966582',
   'links.phone': '546602454',
+  // QR barcode landing page (/qr/) live controls
+  'qr.title': 'المربع الفضي للتعبئة والتغليف',
+  'qr.subtitle': 'حلول طباعة وتغليف ترفع حضور علامتك التجارية. تواصل مباشر وسريع عبر الباركود.',
+  'qr.show_catalog_btn': 'true',
+  'qr.catalog_btn_text': 'تصفح كتالوج المنتجات',
+  'qr.show_sales_section': 'true',
+  'qr.sales_title': 'فريق المبيعات',
+  'qr.show_management_section': 'true',
+  'qr.management_title': 'الإدارة',
+  'qr.management_name': 'فريق الإدارة',
+  'qr.management_role': 'الإدارة العامة',
+  'qr.management_phone': '966546602454',
+  'qr.show_social_section': 'true',
+  'qr.social_website': '/',
+  'qr.social_email': 'silvsquare@gmail.com',
+  'qr.social_maps': 'https://maps.app.goo.gl/nsAAD38NCq2RN9oKA',
+  'qr.social_instagram': 'https://www.instagram.com/silvsquare?igsh=MWt0MGdkOGJvd2R5',
+  'qr.social_facebook': 'https://www.facebook.com/silvsquare/',
+  'qr.social_tiktok': 'https://www.tiktok.com/@silvsquare?_r=1&_t=ZS-97r6PMgDyxM',
+  'qr.show_sticky_footer': 'true',
 };
 
 export async function onRequestGet(context: PagesContext): Promise<Response> {
@@ -37,7 +57,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   const { env, request } = context;
   const db = getDb(env);
   if (!db) {
-    return jsonResponse({ ok: false, error: 'DB_NOT_BOUND', message: 'قاعدة البيانات D1 غير مربوطة.' }, 503);
+    return jsonResponse({ ok: false, error: 'DB_NOT_BOUND', message: 'قاعدة البيانات غير مربوطة.' }, 503);
   }
 
   try {
