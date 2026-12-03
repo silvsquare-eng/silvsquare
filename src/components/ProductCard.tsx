@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { ChevronRight, ChevronLeft, Plus, Check, MessageCircle } from "lucide-react";
+import { ChevronRight, ChevronLeft, Plus, Check, MessageCircle, Flame } from "lucide-react";
 import { SITE_CONFIG } from "@/config/site";
 import { useRepNumber } from "@/hooks/useRepNumber";
 import { SITE_URL } from "@/utils/seo";
 import { addToQuoteCart } from "@/stores/quoteCart";
-import { formatSAR } from "@/utils/pricing";
+import { useLiveOverrides } from "@/stores/liveOverrides";
+import { formatSAR, resolveBestPromotionForItem } from "@/utils/pricing";
 
 export type ProductOptions = Record<string, string[]>;
 
@@ -57,10 +58,22 @@ function isValidImageUrl(url?: string): url is string {
     deferRender = false,
   }: ProductCardProps) {
     const phoneNumber = useRepNumber();
+    const liveOverrides = useLiveOverrides();
     const [currentImageIndex, setCurrentImageIndex] = useState(0);
     const [justAdded, setJustAdded] = useState(false);
 
-    const allImages = [product.main_image, ...(product.additional_images || [])].filter(isValidImageUrl);
+    const liveOv = liveOverrides.source === "d1" ? liveOverrides.products[product.id] : undefined;
+    const effectiveMainImage = liveOv?.img || product.main_image;
+    const effectiveAdditionalImages =
+      liveOv?.imgs && liveOv.imgs.length > 0 ? liveOv.imgs : (product.additional_images || []);
+    const allImages = [effectiveMainImage, ...effectiveAdditionalImages].filter(isValidImageUrl);
+
+    const effectivePrice =
+      liveOv && liveOv.p !== undefined
+        ? (typeof liveOv.p === "number" && liveOv.p > 0 ? liveOv.p : undefined)
+        : (typeof product.price === "number" && product.price > 0 ? product.price : undefined);
+    const effectivePrintable = liveOv?.pr !== undefined ? liveOv.pr !== false : product.printable !== false;
+    const effectiveCouponExcluded = liveOv?.ex !== undefined ? Boolean(liveOv.ex) : Boolean(product.coupon_excluded);
 
     const nextImage = (e: React.MouseEvent) => {
       e.preventDefault();
@@ -81,6 +94,22 @@ function isValidImageUrl(url?: string): url is string {
     const description = lang === "en" && product.description_en ? product.description_en : product.description;
     const urlPrefix = lang === "en" ? "/en" : "";
 
+    const activePromo = resolveBestPromotionForItem(
+      {
+        id: product.id,
+        category: product.category,
+        categoryEn: product.category_en,
+        categoryDisplay: category,
+      },
+      effectivePrice ?? null,
+      liveOverrides.promotions,
+      lang
+    );
+    const hasPromoDiscount = Boolean(
+      activePromo && activePromo.unitSavings > 0 && activePromo.discountedUnitPrice !== null
+    );
+    const displayUnitPrice = hasPromoDiscount ? (activePromo!.discountedUnitPrice as number) : effectivePrice;
+
     const buildWhatsAppLink = (item: CatalogProductSummary) => {
       const productUrl = `${SITE_URL}${urlPrefix}/catalog/${encodeURIComponent(item.id)}/`;
 
@@ -91,10 +120,22 @@ function isValidImageUrl(url?: string): url is string {
         ? (SITE_CONFIG.ui_en?.whatsapp_message || defaultMsg)
         : (SITE_CONFIG.ui?.whatsapp_message || defaultMsg);
 
+      const promoLine = activePromo
+        ? `🔥 ${lang === "en" ? "Direct Offer:" : "العرض المباشر:"} ${activePromo.promo.name} (${activePromo.badgeText})\n`
+        : "";
+      const priceLine =
+        displayUnitPrice !== undefined
+          ? hasPromoDiscount && effectivePrice !== undefined
+            ? `💰 ${lang === "en" ? "Offer Price:" : "السعر بعد العرض:"} ${formatSAR(displayUnitPrice, lang)} (${lang === "en" ? "was" : "بدل"} ${formatSAR(effectivePrice, lang)})\n`
+            : `💰 ${lang === "en" ? "Price:" : "السعر:"} ${formatSAR(displayUnitPrice, lang)}\n`
+          : "";
+
       const message = encodeURIComponent(
         `${whatsappMsg}\n\n` +
         `📦 ${lang === "en" ? "Model:" : "الموديل:"} ${name}\n` +
         `🏷️ ${lang === "en" ? "Code:" : "الكود:"} ${item.id}\n` +
+        promoLine +
+        priceLine +
         `${lang === "en" ? "Product Link:" : "رابط المنتج:"}\n${productUrl}`,
       );
       return `https://wa.me/${phoneNumber}?text=${message}`;
@@ -108,9 +149,13 @@ function isValidImageUrl(url?: string): url is string {
         image: allImages[0],
         quantity: 1,
         printType: "plain",
-        printable: product.printable === false ? false : undefined,
-        unitPrice: typeof product.price === "number" && product.price > 0 ? product.price : undefined,
-        couponExcluded: product.coupon_excluded ? true : undefined,
+        printable: effectivePrintable ? undefined : false,
+        unitPrice: displayUnitPrice,
+        originalUnitPrice: hasPromoDiscount ? effectivePrice : undefined,
+        promoName: activePromo?.promo.name,
+        promoBadge: activePromo?.badgeText,
+        promoStackable: activePromo ? activePromo.stackableWithCoupon : undefined,
+        couponExcluded: effectiveCouponExcluded ? true : undefined,
         couponCodes: product.coupon_codes,
         optionsSummary: [product.dims, product.packing].filter(Boolean).join(" • ") || undefined,
         lang,
@@ -184,9 +229,19 @@ function isValidImageUrl(url?: string): url is string {
                 </>
         )}
 
-                {product.model_3d && (
-          <div className={`absolute top-2.5 ${lang === "en" ? "left-2.5" : "right-2.5"} bg-white/90 backdrop-blur text-primary-dark text-[11px] font-bold px-2 py-0.5 rounded-full shadow-sm`}>
-            {model3dText}
+                {(activePromo || product.model_3d) && (
+          <div className={`absolute top-2.5 ${lang === "en" ? "left-2.5" : "right-2.5"} flex flex-col items-start gap-1.5 z-10`}>
+            {activePromo && (
+              <span className="inline-flex items-center gap-1 bg-[#E86011] text-white text-[11px] font-extrabold px-2.5 py-0.5 rounded-full shadow-md">
+                <Flame className="w-3 h-3 flex-shrink-0" />
+                {activePromo.badgeText}
+              </span>
+            )}
+            {product.model_3d && (
+              <span className="bg-white/90 backdrop-blur text-primary-dark text-[11px] font-bold px-2 py-0.5 rounded-full shadow-sm">
+                {model3dText}
+              </span>
+            )}
           </div>
         )}
       </a>
@@ -231,13 +286,31 @@ function isValidImageUrl(url?: string): url is string {
           {description}
         </p>
 
-        {typeof product.price === "number" && product.price > 0 && (
-          <div className="flex items-baseline gap-1.5 pt-1">
-            <span className="text-base font-extrabold text-primary-dark">
-              {formatSAR(product.price, lang)}
+        {displayUnitPrice !== undefined ? (
+          <div className="flex flex-wrap items-baseline gap-2 pt-1">
+            {hasPromoDiscount && effectivePrice !== undefined ? (
+              <>
+                <span className="text-base font-extrabold text-emerald-700">
+                  {formatSAR(displayUnitPrice, lang)}
+                </span>
+                <span className="text-xs text-neutral-400 line-through">
+                  {formatSAR(effectivePrice, lang)}
+                </span>
+              </>
+            ) : (
+              <span className="text-base font-extrabold text-primary-dark">
+                {formatSAR(displayUnitPrice, lang)}
+              </span>
+            )}
+          </div>
+        ) : activePromo ? (
+          <div className="pt-1">
+            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#c94e08] bg-orange-50 border border-orange-200 px-2 py-0.5 rounded-md">
+              <Flame className="w-3 h-3" />
+              {activePromo.promo.name}
             </span>
           </div>
-        )}
+        ) : null}
 
         <div className="pt-3 mt-auto border-t border-sand grid grid-cols-2 gap-2">
           <button

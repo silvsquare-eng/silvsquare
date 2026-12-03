@@ -104,6 +104,36 @@ export async function ensureD1Schema(db: D1Database): Promise<void> {
       value TEXT NOT NULL,
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     )`,
+    `CREATE TABLE IF NOT EXISTS promotions (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      badge_text TEXT NOT NULL DEFAULT '',
+      type TEXT NOT NULL CHECK (type IN ('percent', 'fixed')),
+      value REAL NOT NULL,
+      max_discount REAL,
+      scope TEXT NOT NULL DEFAULT 'all' CHECK (scope IN ('all', 'selected')),
+      included_products TEXT NOT NULL DEFAULT '[]',
+      included_categories TEXT NOT NULL DEFAULT '[]',
+      excluded_products TEXT NOT NULL DEFAULT '[]',
+      starts_at TEXT,
+      ends_at TEXT,
+      active INTEGER NOT NULL DEFAULT 1,
+      priority INTEGER NOT NULL DEFAULT 10,
+      stackable_with_coupon INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_promotions_active ON promotions (active)`,
+    `CREATE TABLE IF NOT EXISTS reps (
+      slug TEXT PRIMARY KEY,
+      name TEXT NOT NULL DEFAULT '',
+      phone TEXT NOT NULL,
+      active INTEGER NOT NULL DEFAULT 1,
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_reps_active ON reps (active)`,
   ];
 
   await db.batch(statements.map((sql) => db.prepare(sql)));

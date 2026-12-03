@@ -27,6 +27,10 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
         couponExcludedCount: 0,
         totalCoupons: 0,
         activeCoupons: 0,
+        totalPromotions: 0,
+        activePromotions: 0,
+        totalReps: 0,
+        activeReps: 0,
       },
     });
   }
@@ -34,7 +38,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
   try {
     await ensureD1Schema(db);
 
-    const [productStats, couponStats] = await Promise.all([
+    const [productStats, couponStats, promoStats, repStats] = await Promise.all([
       db.prepare(
         `SELECT
           COUNT(*) AS totalProducts,
@@ -52,6 +56,18 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
           COUNT(*) AS totalCoupons,
           SUM(CASE WHEN active = 1 THEN 1 ELSE 0 END) AS activeCoupons
         FROM coupons`
+      ).first<Record<string, number>>(),
+      db.prepare(
+        `SELECT
+          COUNT(*) AS totalPromotions,
+          SUM(CASE WHEN active = 1 THEN 1 ELSE 0 END) AS activePromotions
+        FROM promotions`
+      ).first<Record<string, number>>(),
+      db.prepare(
+        `SELECT
+          COUNT(*) AS totalReps,
+          SUM(CASE WHEN active = 1 THEN 1 ELSE 0 END) AS activeReps
+        FROM reps`
       ).first<Record<string, number>>(),
     ]);
 
@@ -75,6 +91,10 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
         couponExcludedCount: Number(productStats?.couponExcludedCount || 0),
         totalCoupons: Number(couponStats?.totalCoupons || 0),
         activeCoupons: Number(couponStats?.activeCoupons || 0),
+        totalPromotions: Number(promoStats?.totalPromotions || 0),
+        activePromotions: Number(promoStats?.activePromotions || 0),
+        totalReps: Number(repStats?.totalReps || 0),
+        activeReps: Number(repStats?.activeReps || 0),
       },
     });
   } catch (err) {

@@ -13,6 +13,7 @@ import {
   Ruler,
   Tag,
   Ticket,
+  Flame,
 } from "lucide-react";
 import { ProductCard } from "@/components/ProductCard";
 import type { Product, CatalogProductSummary } from "@/components/ProductCard";
@@ -27,6 +28,7 @@ import {
   formatSAR,
   isItemEligibleForCoupon,
   parsePrice,
+  resolveBestPromotionForItem,
 } from "@/utils/pricing";
 
 export interface DetailedProduct extends Product {
@@ -235,20 +237,45 @@ export function ProductDetailsPage({
       liveOv && liveOv.p !== undefined
         ? (typeof liveOv.p === "number" && liveOv.p > 0 ? liveOv.p : null)
         : parsePrice(product.base_price);
-    const lineSubtotal = unitPrice !== null ? Math.round(unitPrice * quantity * 100) / 100 : 0;
-    const itemEligibleForCoupon = isItemEligibleForCoupon(
+
+    const activePromo = resolveBestPromotionForItem(
       {
         id: product.id,
         category: product.category,
         categoryEn: product.category_en,
         categoryDisplay: baseCategory,
-        couponExcluded: effectiveCouponExcluded,
-        couponCodes: product.coupon_codes,
       },
-      appliedCoupon
+      unitPrice,
+      liveOverrides.promotions,
+      lang
     );
+    const hasPromoDiscount = Boolean(
+      activePromo && activePromo.unitSavings > 0 && activePromo.discountedUnitPrice !== null
+    );
+    const effectiveUnitPrice = hasPromoDiscount
+      ? (activePromo!.discountedUnitPrice as number)
+      : unitPrice;
+
+    const originalLineSubtotal = unitPrice !== null ? Math.round(unitPrice * quantity * 100) / 100 : 0;
+    const lineSubtotal = effectiveUnitPrice !== null ? Math.round(effectiveUnitPrice * quantity * 100) / 100 : 0;
+    const couponBlockedByPromo = Boolean(activePromo && !activePromo.stackableWithCoupon);
+    const itemEligibleForCoupon =
+      !couponBlockedByPromo &&
+      isItemEligibleForCoupon(
+        {
+          id: product.id,
+          category: product.category,
+          categoryEn: product.category_en,
+          categoryDisplay: baseCategory,
+          couponExcluded: effectiveCouponExcluded,
+          couponCodes: product.coupon_codes,
+        },
+        appliedCoupon
+      );
     const activeItemCoupon = itemEligibleForCoupon ? appliedCoupon : null;
-    const priceCalc = unitPrice !== null ? calculateCouponDiscount(lineSubtotal, activeItemCoupon) : null;
+    const priceCalc = effectiveUnitPrice !== null ? calculateCouponDiscount(lineSubtotal, activeItemCoupon) : null;
+    const finalDisplayTotal = priceCalc ? priceCalc.finalTotal : lineSubtotal;
+    const hasAnyDiscount = Boolean(hasPromoDiscount || (priceCalc && priceCalc.discount > 0));
 
     const buildWhatsAppLink = () => {
       const productUrl = `${SITE_URL}${urlPrefix}/catalog/${encodeURIComponent(product.id)}/`;
@@ -259,15 +286,23 @@ export function ProductDetailsPage({
         msg += `${lang === "en" ? "🏷️ SKU:" : "🏷️ الكود (SKU):"} ${product.id}\n`;
         msg += `${lang === "en" ? "🖨️ Type:" : "🖨️ النوع:"} ${printLabel}\n`;
         msg += `${lang === "en" ? "🔢 Qty:" : "🔢 الكمية:"} ${quantity}\n`;
-        if (unitPrice !== null) {
-          msg += `${lang === "en" ? "💰 Unit Price:" : "💰 سعر الوحدة:"} ${formatSAR(unitPrice, lang)}\n`;
-          msg += `${lang === "en" ? "🧾 Subtotal:" : "🧾 الإجمالي قبل الخصم:"} ${formatSAR(lineSubtotal, lang)}\n`;
+        if (activePromo) {
+          msg += `${lang === "en" ? "🔥 Direct Offer:" : "🔥 عرض مباشر:"} ${activePromo.promo.name} (${activePromo.badgeText})\n`;
+        }
+        if (unitPrice !== null && effectiveUnitPrice !== null) {
+          if (hasPromoDiscount) {
+            msg += `${lang === "en" ? "💰 Unit Price:" : "💰 سعر الوحدة:"} ${formatSAR(effectiveUnitPrice, lang)} (${lang === "en" ? "was" : "بدل"} ${formatSAR(unitPrice, lang)})\n`;
+            msg += `${lang === "en" ? "🧾 Subtotal after offer:" : "🧾 الإجمالي بعد العرض:"} ${formatSAR(lineSubtotal, lang)}\n`;
+          } else {
+            msg += `${lang === "en" ? "💰 Unit Price:" : "💰 سعر الوحدة:"} ${formatSAR(unitPrice, lang)}\n`;
+            msg += `${lang === "en" ? "🧾 Subtotal:" : "🧾 الإجمالي قبل الخصم:"} ${formatSAR(lineSubtotal, lang)}\n`;
+          }
         }
         if (activeItemCoupon) {
           msg += `${lang === "en" ? "🎟️ Coupon:" : "🎟️ كود الخصم:"} ${activeItemCoupon.code} (${describeCoupon(activeItemCoupon, lang)})\n`;
           if (priceCalc && priceCalc.discount > 0) {
-            msg += `${lang === "en" ? "✨ Discount:" : "✨ قيمة الخصم:"} -${formatSAR(priceCalc.discount, lang)}\n`;
-            msg += `${lang === "en" ? "✅ Est. Total:" : "✅ الإجمالي بعد الخصم:"} ${formatSAR(priceCalc.finalTotal, lang)}\n`;
+            msg += `${lang === "en" ? "✨ Coupon Discount:" : "✨ خصم الكوبون:"} -${formatSAR(priceCalc.discount, lang)}\n`;
+            msg += `${lang === "en" ? "✅ Est. Total:" : "✅ الإجمالي النهائي:"} ${formatSAR(priceCalc.finalTotal, lang)}\n`;
           }
         }
         if (optionsSummary) {
@@ -288,7 +323,11 @@ export function ProductDetailsPage({
               quantity,
               printType: effectivePrintType,
               printable: isPrintable ? undefined : false,
-              unitPrice: unitPrice ?? undefined,
+              unitPrice: effectiveUnitPrice ?? undefined,
+              originalUnitPrice: hasPromoDiscount ? (unitPrice ?? undefined) : undefined,
+              promoName: activePromo?.promo.name,
+              promoBadge: activePromo?.badgeText,
+              promoStackable: activePromo ? activePromo.stackableWithCoupon : undefined,
               couponExcluded: effectiveCouponExcluded ? true : undefined,
               couponCodes: product.coupon_codes,
               optionsSummary: optionsSummary || [dims, packing].filter(Boolean).join(" • ") || undefined,
@@ -403,6 +442,13 @@ export function ProductDetailsPage({
                           </div>
                         )}
 
+                        {activePromo && (
+                          <div className={`absolute top-4 ${lang === "en" ? "right-4" : "left-4"} bg-[#E86011] text-white text-xs font-extrabold px-3 py-1.5 rounded-full shadow-md z-10 inline-flex items-center gap-1.5`}>
+                            <Flame className="w-3.5 h-3.5" />
+                            <span>{activePromo.badgeText}</span>
+                          </div>
+                        )}
+
                         {product.model_3d && (
                           <button
                             type="button"
@@ -470,7 +516,7 @@ export function ProductDetailsPage({
                                   {baseName}
                                 </h1>
 
-                                {unitPrice !== null && (
+                                {unitPrice !== null && effectiveUnitPrice !== null && (
                                   <div className="mb-4 p-4 rounded-2xl bg-neutral-50 border border-neutral-200/80 flex flex-wrap items-center justify-between gap-3">
                                     <div>
                                       <span className="block text-[11px] font-semibold text-neutral-500 mb-0.5">
@@ -478,13 +524,13 @@ export function ProductDetailsPage({
                                           ? (lang === "en" ? `Estimated total (${quantity} units)` : `الإجمالي التقديري (${quantity} وحدة)`)
                                           : (lang === "en" ? "Unit Price" : "السعر")}
                                       </span>
-                                      {priceCalc && priceCalc.discount > 0 ? (
+                                      {hasAnyDiscount ? (
                                         <div className="flex items-baseline gap-2.5">
                                           <span className="text-2xl font-black text-emerald-700">
-                                            {formatSAR(priceCalc.finalTotal, lang)}
+                                            {formatSAR(finalDisplayTotal, lang)}
                                           </span>
                                           <span className="text-sm text-neutral-400 line-through">
-                                            {formatSAR(lineSubtotal, lang)}
+                                            {formatSAR(originalLineSubtotal, lang)}
                                           </span>
                                         </div>
                                       ) : (
@@ -494,29 +540,67 @@ export function ProductDetailsPage({
                                       )}
                                       {quantity > 1 && (
                                         <span className="block text-xs text-neutral-500 mt-0.5">
-                                          {lang === "en"
-                                            ? `${formatSAR(unitPrice, "en")} / unit`
-                                            : `${formatSAR(unitPrice, "ar")} للوحدة`}
+                                          {hasPromoDiscount ? (
+                                            <>
+                                              <span className="font-semibold text-emerald-700">
+                                                {lang === "en"
+                                                  ? `${formatSAR(effectiveUnitPrice, "en")} / unit`
+                                                  : `${formatSAR(effectiveUnitPrice, "ar")} للوحدة`}
+                                              </span>
+                                              <span className="ms-1.5 line-through text-neutral-400">
+                                                {formatSAR(unitPrice, lang)}
+                                              </span>
+                                            </>
+                                          ) : (
+                                            lang === "en"
+                                              ? `${formatSAR(unitPrice, "en")} / unit`
+                                              : `${formatSAR(unitPrice, "ar")} للوحدة`
+                                          )}
                                         </span>
                                       )}
                                     </div>
-                                    {activeItemCoupon ? (
-                                      <div className="inline-flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 text-emerald-800 px-3 py-1.5 rounded-xl text-xs font-bold">
-                                        <Ticket className="w-4 h-4 flex-shrink-0" />
-                                        <span>{activeItemCoupon.code}</span>
-                                        <span>•</span>
-                                        <span>{describeCoupon(activeItemCoupon, lang)}</span>
-                                      </div>
-                                    ) : appliedCoupon ? (
-                                      <div className="inline-flex items-center gap-1.5 bg-neutral-100 border border-neutral-200 text-neutral-600 px-3 py-1.5 rounded-xl text-xs font-medium">
-                                        <Ticket className="w-4 h-4 flex-shrink-0" />
-                                        <span>
-                                          {lang === "en"
-                                            ? `Coupon ${appliedCoupon.code} does not apply to this item`
-                                            : `كوبون ${appliedCoupon.code} لا يشمل هذا المنتج`}
-                                        </span>
-                                      </div>
-                                    ) : null}
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      {activePromo && (
+                                        <div className="inline-flex items-center gap-1.5 bg-orange-50 border border-orange-200 text-[#c94e08] px-3 py-1.5 rounded-xl text-xs font-bold">
+                                          <Flame className="w-4 h-4 flex-shrink-0" />
+                                          <span>{activePromo.promo.name}</span>
+                                          <span>•</span>
+                                          <span>{activePromo.badgeText}</span>
+                                        </div>
+                                      )}
+                                      {activeItemCoupon ? (
+                                        <div className="inline-flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 text-emerald-800 px-3 py-1.5 rounded-xl text-xs font-bold">
+                                          <Ticket className="w-4 h-4 flex-shrink-0" />
+                                          <span>{activeItemCoupon.code}</span>
+                                          <span>•</span>
+                                          <span>{describeCoupon(activeItemCoupon, lang)}</span>
+                                        </div>
+                                      ) : appliedCoupon ? (
+                                        <div className="inline-flex items-center gap-1.5 bg-neutral-100 border border-neutral-200 text-neutral-600 px-3 py-1.5 rounded-xl text-xs font-medium">
+                                          <Ticket className="w-4 h-4 flex-shrink-0" />
+                                          <span>
+                                            {couponBlockedByPromo
+                                              ? (lang === "en"
+                                                  ? `Direct offer cannot combine with ${appliedCoupon.code}`
+                                                  : `العرض المباشر غير قابل للجمع مع ${appliedCoupon.code}`)
+                                              : (lang === "en"
+                                                  ? `Coupon ${appliedCoupon.code} does not apply to this item`
+                                                  : `كوبون ${appliedCoupon.code} لا يشمل هذا المنتج`)}
+                                          </span>
+                                        </div>
+                                      ) : null}
+                                    </div>
+                                  </div>
+                                )}
+
+                                {unitPrice === null && activePromo && (
+                                  <div className="mb-3 px-3.5 py-2.5 rounded-xl bg-orange-50 border border-orange-200 text-[#c94e08] text-xs font-semibold flex items-center gap-2">
+                                    <Flame className="w-4 h-4 flex-shrink-0" />
+                                    <span>
+                                      {lang === "en"
+                                        ? `Direct Offer: ${activePromo.promo.name} (${activePromo.badgeText}) applies automatically to this item.`
+                                        : `عرض مباشر: ${activePromo.promo.name} (${activePromo.badgeText}) مطبّق تلقائياً على هذا المنتج عند التسعير.`}
+                                    </span>
                                   </div>
                                 )}
 

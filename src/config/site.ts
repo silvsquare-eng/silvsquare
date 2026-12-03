@@ -94,34 +94,76 @@ export const normalizeSaudiPhone = (phone: string): string => {
   return cleaned;
 };
 
+export interface LiveRepOverride {
+  phone: string;
+  name?: string;
+  active: boolean;
+}
+
+let liveRepsOverrides: Record<string, LiveRepOverride> = {};
+
+function getEffectiveActiveReps(): Record<string, string> {
+  const merged: Record<string, string> = {};
+  const staticReps = SITE_CONFIG.reps;
+  if (staticReps && typeof staticReps === 'object') {
+    for (const [k, v] of Object.entries(staticReps)) {
+      if (k.trim() && typeof v === 'string' && v.trim()) {
+        merged[k.trim().toLowerCase()] = normalizeSaudiPhone(v.trim());
+      }
+    }
+  }
+  for (const [k, ov] of Object.entries(liveRepsOverrides)) {
+    const cleanKey = k.trim().toLowerCase();
+    if (!cleanKey) continue;
+    if (ov.active === false) {
+      delete merged[cleanKey];
+    } else if (ov.phone && ov.phone.trim()) {
+      merged[cleanKey] = normalizeSaudiPhone(ov.phone.trim());
+    }
+  }
+  return merged;
+}
+
 /**
- * Resolves a rep identifier strictly against the allowlisted reps map in SITE_CONFIG.reps.
- * Rejects arbitrary/unknown phone numbers to prevent lead-hijacking via crafted URLs.
+ * Applies live D1 rep overrides (added, updated, or deactivated reps) and immediately
+ * notifies all WhatsApp buttons and components using `useRepNumber()`.
+ */
+export const setLiveRepsOverrides = (reps: Record<string, LiveRepOverride>): void => {
+  liveRepsOverrides = reps && typeof reps === 'object' ? { ...reps } : {};
+  if (typeof window === 'undefined') return;
+  try {
+    const activeNum = getRepNumber();
+    window.__ACTIVE_WA_NUMBER__ = activeNum;
+    window.dispatchEvent(new CustomEvent('sales-rep-updated', { detail: { phoneNumber: activeNum } }));
+  } catch {
+    // ignore storage/dispatch errors
+  }
+};
+
+/**
+ * Resolves a rep identifier strictly against the allowlisted active reps map
+ * (static SITE_CONFIG.reps merged with live D1 overrides).
+ * Rejects disabled or unknown phone numbers to prevent lead-hijacking via crafted URLs.
  */
 export const resolveKnownRepPhone = (repId?: string | null): string | null => {
   if (!repId || !repId.trim()) return null;
-  const reps = SITE_CONFIG.reps;
-  if (!reps || typeof reps !== 'object') return null;
+  const reps = getEffectiveActiveReps();
+  if (Object.keys(reps).length === 0) return null;
 
   const trimmed = repId.trim();
   const lowerId = trimmed.toLowerCase();
 
   // 1. Exact match by rep key (case-insensitive)
-  for (const [key, val] of Object.entries(reps)) {
-    if (key.trim().toLowerCase() === lowerId && typeof val === 'string' && val.trim()) {
-      return normalizeSaudiPhone(val.trim());
-    }
+  if (reps[lowerId]) {
+    return reps[lowerId];
   }
 
   // 2. Match by known rep phone number (exact or suffix match)
   const normalizedInput = normalizeSaudiPhone(trimmed);
   if (normalizedInput.length >= 9) {
-    for (const val of Object.values(reps)) {
-      if (typeof val === 'string' && val.trim()) {
-        const normVal = normalizeSaudiPhone(val.trim());
-        if (normVal === normalizedInput || normVal.endsWith(normalizedInput)) {
-          return normVal;
-        }
+    for (const normVal of Object.values(reps)) {
+      if (normVal === normalizedInput || normVal.endsWith(normalizedInput)) {
+        return normVal;
       }
     }
   }

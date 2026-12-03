@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   LayoutDashboard,
   Package,
@@ -25,6 +25,9 @@ import {
   KeyRound,
   Image as ImageIcon,
   ArrowLeftRight,
+  Flame,
+  Users,
+  Trash2,
 } from 'lucide-react';
 import {
   StripeBadge,
@@ -39,15 +42,19 @@ import {
   setStoredAdminKey,
   type AdminCoupon,
   type AdminProduct,
+  type AdminPromotion,
+  type AdminRep,
   type AdminStatus,
 } from './AdminApi';
 import { ProductDrawer } from './ProductDrawer';
 import { CouponDrawer } from './CouponDrawer';
+import { PromotionDrawer } from './PromotionDrawer';
+import { RepDrawer } from './RepDrawer';
 import { R2MediaStudio } from './R2MediaStudio';
 import { formatSAR } from '@/utils/pricing';
 import { SITE_CONFIG } from '@/config/site';
 
-type NavTab = 'overview' | 'products' | 'coupons' | 'media' | 'settings';
+type NavTab = 'overview' | 'products' | 'coupons' | 'reps' | 'media' | 'settings';
 
 export function AdminDashboard() {
   const [activeTab, setActiveTab] = useState<NavTab>('overview');
@@ -83,10 +90,18 @@ export function AdminDashboard() {
   const [bulkPriceInput, setBulkPriceInput] = useState('');
   const [bulkBusy, setBulkBusy] = useState(false);
 
-  // Coupons state
+  // Coupons & Automatic Offers state
+  const [offersSubTab, setOffersSubTab] = useState<'promotions' | 'coupons'>('promotions');
   const [coupons, setCoupons] = useState<AdminCoupon[]>([]);
   const [couponsLoading, setCouponsLoading] = useState(false);
+  const [promotions, setPromotions] = useState<AdminPromotion[]>([]);
+  const [promotionsLoading, setPromotionsLoading] = useState(false);
   const [copiedCode, setCopiedCode] = useState('');
+
+  // Sales Reps state
+  const [reps, setReps] = useState<AdminRep[]>([]);
+  const [repsLoading, setRepsLoading] = useState(false);
+  const repsSeedAttemptedRef = useRef(false);
 
   // Settings state
   const [settingsMap, setSettingsMap] = useState<Record<string, string>>({});
@@ -97,6 +112,10 @@ export function AdminDashboard() {
   const [editingProduct, setEditingProduct] = useState<AdminProduct | null>(null);
   const [couponDrawerOpen, setCouponDrawerOpen] = useState(false);
   const [editingCoupon, setEditingCoupon] = useState<AdminCoupon | null>(null);
+  const [promotionDrawerOpen, setPromotionDrawerOpen] = useState(false);
+  const [editingPromotion, setEditingPromotion] = useState<AdminPromotion | null>(null);
+  const [repDrawerOpen, setRepDrawerOpen] = useState(false);
+  const [editingRep, setEditingRep] = useState<AdminRep | null>(null);
 
   const showToast = useCallback((tone: 'success' | 'error', text: string) => {
     setToast({ tone, text });
@@ -171,6 +190,51 @@ export function AdminDashboard() {
     }
   }, [status?.dbBound, showToast]);
 
+  const loadPromotions = useCallback(async () => {
+    if (!status?.dbBound) return;
+    setPromotionsLoading(true);
+    try {
+      const res = await adminFetch<{ items: AdminPromotion[] }>('/api/admin/promotions');
+      setPromotions(res.items || []);
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'تعذّر تحميل العروض المباشرة.');
+    } finally {
+      setPromotionsLoading(false);
+    }
+  }, [status?.dbBound, showToast]);
+
+  const loadReps = useCallback(async () => {
+    if (!status?.dbBound) return;
+    setRepsLoading(true);
+    try {
+      const res = await adminFetch<{ items: AdminRep[] }>('/api/admin/reps');
+      const items = res.items || [];
+      const staticEntries = Object.entries(SITE_CONFIG.reps || {});
+      if (items.length === 0 && !repsSeedAttemptedRef.current && staticEntries.length > 0) {
+        repsSeedAttemptedRef.current = true;
+        const seeded = await adminFetch<{ items: AdminRep[] }>('/api/admin/reps', {
+          method: 'POST',
+          body: JSON.stringify({
+            action: 'seed',
+            reps: staticEntries.map(([slug, phone]) => ({
+              slug,
+              name: slug === 'bumohamed' ? 'الإدارة العامة' : slug,
+              phone,
+              active: true,
+            })),
+          }),
+        });
+        setReps(seeded.items || []);
+      } else {
+        setReps(items);
+      }
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'تعذّر تحميل المندوبين.');
+    } finally {
+      setRepsLoading(false);
+    }
+  }, [status?.dbBound, showToast]);
+
   const loadSettings = useCallback(async () => {
     try {
       const res = await adminFetch<{ settings: Record<string, string> }>('/api/admin/settings');
@@ -187,8 +251,10 @@ export function AdminDashboard() {
   useEffect(() => {
     if (!status?.dbBound) return;
     void loadCoupons();
+    void loadPromotions();
+    void loadReps();
     void loadSettings();
-  }, [status?.dbBound, loadCoupons, loadSettings]);
+  }, [status?.dbBound, loadCoupons, loadPromotions, loadReps, loadSettings]);
 
   useEffect(() => {
     if (!status?.dbBound) return;
@@ -205,7 +271,7 @@ export function AdminDashboard() {
         (done, total) => setSeedProgress({ done, total }),
         overwriteExisting
       );
-      showToast('success', `تمت مزامنة كل المنتجات (${res.imported} منتج) إلى قاعدة البيانات D1 بنجاح.`);
+      showToast('success', `تمت مزامنة كل المنتجات (${res.imported} منتج) إلى قاعدة البيانات بنجاح.`);
       await loadStatus();
       await loadProducts();
     } catch (err) {
@@ -224,7 +290,7 @@ export function AdminDashboard() {
       );
       showToast(
         'success',
-        res.message || `تم سحب وتحديث ${res.totalSynced} منتج مباشرة من Google Sheets إلى D1.`
+        res.message || `تم سحب وتحديث ${res.totalSynced} منتج مباشرة من Google Sheets إلى قاعدة البيانات.`
       );
       await loadStatus();
       await loadProducts();
@@ -346,6 +412,98 @@ export function AdminDashboard() {
     setCouponDrawerOpen(true);
   };
 
+  const handleCreatePromotionFromSelection = () => {
+    if (selectedIds.length === 0) return;
+    setEditingPromotion({
+      id: '',
+      name: '',
+      badgeText: '',
+      type: 'percent',
+      value: 15,
+      maxDiscount: null,
+      scope: 'selected',
+      includedProducts: [...selectedIds],
+      includedCategories: [],
+      excludedProducts: [],
+      startsAt: '',
+      endsAt: '',
+      active: true,
+      priority: 10,
+      stackableWithCoupon: false,
+    });
+    setPromotionDrawerOpen(true);
+  };
+
+  const handleTogglePromotionActive = async (promo: AdminPromotion, nextActive: boolean) => {
+    try {
+      await adminFetch('/api/admin/promotions', {
+        method: 'POST',
+        body: JSON.stringify({ ...promo, active: nextActive }),
+      });
+      setPromotions((prev) =>
+        prev.map((p) => (p.id === promo.id ? { ...p, active: nextActive } : p))
+      );
+      showToast('success', nextActive ? `تم تفعيل العرض: ${promo.name}` : `تم إيقاف العرض: ${promo.name}`);
+      void loadStatus();
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'تعذّر تحديث العرض.');
+    }
+  };
+
+  const handleToggleRepActive = async (rep: AdminRep, nextActive: boolean) => {
+    try {
+      await adminFetch('/api/admin/reps', {
+        method: 'POST',
+        body: JSON.stringify({ ...rep, active: nextActive }),
+      });
+      setReps((prev) =>
+        prev.map((r) => (r.slug === rep.slug ? { ...r, active: nextActive } : r))
+      );
+      showToast(
+        'success',
+        nextActive ? `تم تفعيل المندوب ${rep.name || rep.slug} فوراً.` : `تم إيقاف المندوب ${rep.name || rep.slug} فوراً.`
+      );
+      void loadStatus();
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'تعذّر تحديث حالة المندوب.');
+    }
+  };
+
+  const handleDeleteRep = async (rep: AdminRep) => {
+    try {
+      await adminFetch(`/api/admin/reps?slug=${encodeURIComponent(rep.slug)}`, { method: 'DELETE' });
+      setReps((prev) => prev.filter((r) => r.slug !== rep.slug));
+      showToast('success', `تم حذف المندوب ${rep.name || rep.slug}.`);
+      void loadStatus();
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'تعذّر حذف المندوب.');
+    }
+  };
+
+  const handleSeedStaticReps = async () => {
+    const staticEntries = Object.entries(SITE_CONFIG.reps || {});
+    if (staticEntries.length === 0) return;
+    try {
+      const seeded = await adminFetch<{ items: AdminRep[] }>('/api/admin/reps', {
+        method: 'POST',
+        body: JSON.stringify({
+          action: 'seed',
+          reps: staticEntries.map(([slug, phone]) => ({
+            slug,
+            name: slug === 'bumohamed' ? 'الإدارة العامة' : slug,
+            phone,
+            active: true,
+          })),
+        }),
+      });
+      setReps(seeded.items || []);
+      showToast('success', 'تم استيراد المندوبين المسجلين بنجاح.');
+      void loadStatus();
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'تعذّر استيراد المندوبين.');
+    }
+  };
+
   const handleToggleCouponActive = async (coupon: AdminCoupon, nextActive: boolean) => {
     try {
       await adminFetch('/api/admin/coupons', {
@@ -389,7 +547,7 @@ export function AdminDashboard() {
           },
         }),
       });
-      showToast('success', 'تم حفظ الإعدادات في D1 بنجاح.');
+      showToast('success', 'تم حفظ الإعدادات بنجاح.');
     } catch (err) {
       showToast('error', err instanceof Error ? err.message : 'تعذّر حفظ الإعدادات.');
     } finally {
@@ -448,15 +606,20 @@ export function AdminDashboard() {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
+  const activePromotionsCount = status?.counts.activePromotions ?? promotions.filter((p) => p.active).length;
+  const activeCouponsCount = status?.counts.activeCoupons ?? coupons.filter((c) => c.active).length;
+  const activeRepsCount = status?.counts.activeReps ?? reps.filter((r) => r.active).length;
+
   const navItems: { id: NavTab; label: string; icon: typeof LayoutDashboard; count?: number }[] = [
     { id: 'overview', label: 'نظرة عامة', icon: LayoutDashboard },
     { id: 'products', label: 'المنتجات والأسعار', icon: Package, count: status?.counts.totalProducts },
-    { id: 'coupons', label: 'الكوبونات والعروض', icon: Ticket, count: status?.counts.activeCoupons },
-    { id: 'media', label: 'استوديو الصور (R2)', icon: ImageIcon },
-    { id: 'settings', label: 'الإعدادات والمندوبون', icon: Settings },
+    { id: 'coupons', label: 'العروض والكوبونات', icon: Flame, count: activePromotionsCount + activeCouponsCount },
+    { id: 'reps', label: 'المندوبون', icon: Users, count: activeRepsCount },
+    { id: 'media', label: 'مكتبة الصور', icon: ImageIcon },
+    { id: 'settings', label: 'الإعدادات', icon: Settings },
   ];
 
-  // Auth Key Gate (only when ADMIN_API_SECRET is configured without Cloudflare Access)
+  // Auth Key Gate (only when ADMIN_API_SECRET is configured without Access)
   if (authRequired) {
     return (
       <div className="min-h-[100dvh] bg-[#F7F9FC] flex items-center justify-center p-4" dir="rtl">
@@ -466,7 +629,7 @@ export function AdminDashboard() {
           </div>
           <div>
             <h1 className="text-lg font-bold text-[#0A2540]">دخول لوحة إدارة المربع الفضي</h1>
-            <p className="text-xs text-[#596780] mt-1">أدخل مفتاح الإدارة للمتابعة إلى قاعدة البيانات D1.</p>
+            <p className="text-xs text-[#596780] mt-1">أدخل مفتاح الإدارة للمتابعة إلى قاعدة البيانات.</p>
           </div>
           <form
             onSubmit={(e) => {
@@ -505,7 +668,7 @@ export function AdminDashboard() {
           <img src="/logo.jpg" alt="المربع الفضي" className="w-7 h-7 rounded-lg object-cover border border-[#E3E8EE]" />
           <div className="min-w-0">
             <p className="text-sm font-bold text-[#0A2540] truncate">المربع الفضي</p>
-            <p className="text-[10px] font-medium text-[#596780]">لوحة الإدارة • D1</p>
+            <p className="text-[10px] font-medium text-[#596780]">لوحة الإدارة</p>
           </div>
         </div>
 
@@ -546,7 +709,7 @@ export function AdminDashboard() {
           <div className="px-3 py-2 rounded-lg bg-[#F7F9FC] border border-[#E3E8EE] flex items-center justify-between text-[11px]">
             <span className="flex items-center gap-1.5 font-semibold text-[#475569]">
               <Database className="w-3.5 h-3.5 text-[#0E9F6E]" />
-              Cloudflare D1
+              قاعدة البيانات
             </span>
             <StripeBadge tone={statusLoading ? 'neutral' : accessSyncError ? 'warning' : status?.dbBound ? 'success' : 'warning'}>
               {statusLoading ? 'جاري الفحص' : accessSyncError ? 'توثيق Access' : status?.dbBound ? 'متصل' : 'غير مربوط'}
@@ -640,12 +803,12 @@ export function AdminDashboard() {
             {status?.accessEmail || status?.protectedByAccess ? (
               <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-medium text-[#047857] bg-[#ECFDF5] border border-[#A7F3D0] px-2.5 py-1 rounded-lg">
                 <ShieldCheck className="w-3.5 h-3.5" />
-                {status.accessEmail || 'محمي بـ Cloudflare Access'}
+                {status.accessEmail || 'جلسة محمية'}
               </span>
             ) : status ? (
               <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-medium text-[#B45309] bg-[#FFFBEB] border border-[#FDE68A] px-2.5 py-1 rounded-lg">
                 <AlertTriangle className="w-3.5 h-3.5" />
-                فعّل Cloudflare Access على /admin
+                حماية الدخول غير مفعّلة
               </span>
             ) : null}
           </div>
@@ -675,11 +838,11 @@ export function AdminDashboard() {
               <div className="space-y-1">
                 <p className="text-sm font-bold text-[#991B1B] flex items-center gap-2">
                   <ShieldCheck className="w-4 h-4" />
-                  قاعدة البيانات D1 سليمة — لكن جلسة Cloudflare Access منفصلة بين /admin و /api/admin
+                  قاعدة البيانات سليمة — لكن جلسة التحقق منفصلة بين /admin و /api/admin
                 </p>
                 <p className="text-xs text-[#991B1B]/90 leading-relaxed">
-                  الحل الدائم في Cloudflare Zero Trust: ادمج المسارين <code className="font-mono bg-white/80 px-1 rounded">catalog.silvsquare.com/admin</code> و
-                  <code className="font-mono bg-white/80 px-1 rounded">catalog.silvsquare.com/api/admin</code> داخل <strong>نفس تطبيق Access الواحد</strong> (بدل تطبيقين منفصلين).
+                  ادمج المسارين <code className="font-mono bg-white/80 px-1 rounded">catalog.silvsquare.com/admin</code> و
+                  <code className="font-mono bg-white/80 px-1 rounded">catalog.silvsquare.com/api/admin</code> داخل <strong>نفس تطبيق الحماية الواحد</strong>.
                 </p>
               </div>
               <div className="flex items-center gap-2 shrink-0">
@@ -710,12 +873,10 @@ export function AdminDashboard() {
               <div className="space-y-1">
                 <p className="text-sm font-bold text-[#92400E] flex items-center gap-2">
                   <Database className="w-4 h-4" />
-                  باقي خطوة واحدة: ربط قاعدة البيانات D1 في لوحة Cloudflare
+                  باقي خطوة واحدة: ربط قاعدة البيانات في إعدادات الاستضافة
                 </p>
                 <p className="text-xs text-[#92400E]/90 leading-relaxed">
-                  أنشئ قاعدة بيانات D1 باسم <code className="font-mono bg-white/70 px-1 rounded">silvsquare-db</code> ثم اربطها في
-                  إعدادات Cloudflare Pages تحت <strong>Settings &gt; Bindings &gt; Add D1</strong> باسم المتغير{' '}
-                  <code className="font-mono font-bold bg-white/70 px-1 rounded">DB</code>.
+                  تأكد من ربط قاعدة البيانات <code className="font-mono bg-white/70 px-1 rounded">silvsquare-db</code> داخل إعدادات الاستضافة ثم أعد الفحص.
                 </p>
               </div>
               <button
@@ -733,9 +894,9 @@ export function AdminDashboard() {
           {status?.dbBound && !status.initialized && (
             <div className="rounded-xl bg-white border border-[#E86011]/40 p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="space-y-1">
-                <h2 className="text-base font-bold text-[#0A2540]">قاعدة البيانات D1 متصلة وجاهزة للتهيئة</h2>
+                <h2 className="text-base font-bold text-[#0A2540]">قاعدة البيانات متصلة وجاهزة للتهيئة</h2>
                 <p className="text-xs text-[#596780]">
-                  بضغطة واحدة نستورد كامل الكتالوج الحالي (1,356 منتج بالصور والأقسام وتعطيل طباعة الفلاتر) داخل D1.
+                  بضغطة واحدة نستورد كامل الكتالوج الحالي (1,356 منتج بالصور والأقسام وتعطيل طباعة الفلاتر) داخل قاعدة البيانات.
                 </p>
                 {seeding && seedProgress.total > 0 && (
                   <div className="pt-2 max-w-md">
@@ -770,19 +931,19 @@ export function AdminDashboard() {
             <div className="space-y-6">
               <StripePageHeader
                 title="نظرة عامة"
-                subtitle="إدارة فورية لأسعار المنتجات، الكوبونات، وخيارات الطباعة عبر Cloudflare D1 بدون إعادة بناء."
+                subtitle="إدارة فورية لأسعار المنتجات، العروض المباشرة، الكوبونات، المندوبين وخيارات الطباعة عبر قاعدة البيانات."
                 primaryAction={
                   <button
                     type="button"
                     disabled={!status?.dbBound}
                     onClick={() => {
-                      setEditingCoupon(null);
-                      setCouponDrawerOpen(true);
+                      setEditingPromotion(null);
+                      setPromotionDrawerOpen(true);
                     }}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0A2540] hover:bg-[#1A365D] disabled:opacity-50 text-white text-xs font-semibold transition-colors"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#E86011] hover:bg-[#D5520A] disabled:opacity-50 text-white text-xs font-semibold transition-colors"
                   >
-                    <Plus className="w-4 h-4" />
-                    كوبون جديد
+                    <Flame className="w-4 h-4" />
+                    عرض مباشر جديد
                   </button>
                 }
               />
@@ -826,10 +987,10 @@ export function AdminDashboard() {
                   }}
                 />
                 <StripeMetricCard
-                  label="كوبونات فعّالة"
-                  value={status?.counts.activeCoupons ?? 0}
-                  hint={`من أصل ${status?.counts.totalCoupons ?? 0} كوبون مسجّل`}
-                  icon={Ticket}
+                  label="العروض والكوبونات"
+                  value={activePromotionsCount + activeCouponsCount}
+                  hint={`${activePromotionsCount} عرض مباشر • ${activeCouponsCount} كوبون فعّال`}
+                  icon={Flame}
                   tone="success"
                   onClick={() => setActiveTab('coupons')}
                 />
@@ -853,7 +1014,7 @@ export function AdminDashboard() {
                 {coupons.length === 0 ? (
                   <div className="p-8 text-center space-y-2">
                     <Ticket className="w-8 h-8 text-[#CBD5E1] mx-auto" />
-                    <p className="text-xs text-[#596780]">ما أضفت كوبونات بعد في قاعدة البيانات D1.</p>
+                    <p className="text-xs text-[#596780]">ما أضفت كوبونات بعد في قاعدة البيانات.</p>
                     <button
                       type="button"
                       disabled={!status?.dbBound}
@@ -1151,6 +1312,14 @@ export function AdminDashboard() {
                     </button>
                     <button
                       type="button"
+                      onClick={handleCreatePromotionFromSelection}
+                      className="px-3 py-1.5 rounded-lg bg-[#E86011] hover:bg-[#D5520A] font-bold inline-flex items-center gap-1"
+                    >
+                      <Flame className="w-3.5 h-3.5" />
+                      عرض مباشر للمحدد
+                    </button>
+                    <button
+                      type="button"
                       onClick={handleCreateCouponFromSelection}
                       className="px-3 py-1.5 rounded-lg bg-[#0E9F6E] hover:bg-[#057A55] font-bold inline-flex items-center gap-1"
                     >
@@ -1391,28 +1560,227 @@ export function AdminDashboard() {
             </div>
           )}
 
-          {/* ===================== TAB 3: COUPONS ===================== */}
+          {/* ===================== TAB 3: DIRECT OFFERS & COUPONS ===================== */}
           {activeTab === 'coupons' && (
             <div className="space-y-5">
               <StripePageHeader
-                title="الكوبونات والعروض"
-                subtitle="أكواد خصم سرّية تُفحص على السيرفر — اختر المنتجات والأقسام بالصور والضغط بدون أي فواصل."
+                title="العروض والكوبونات"
+                subtitle={
+                  offersSubTab === 'promotions'
+                    ? 'خصومات فورية تظهر مباشرة على المنتجات والسلة تلقائياً بدون ما يكتب العميل أي كود.'
+                    : 'أكواد خصم سرّية تُفحص على السيرفر — اختر المنتجات والأقسام بالصور والضغط بدون أي فواصل.'
+                }
                 primaryAction={
-                  <button
-                    type="button"
-                    disabled={!status?.dbBound}
-                    onClick={() => {
-                      setEditingCoupon(null);
-                      setCouponDrawerOpen(true);
-                    }}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0A2540] hover:bg-[#1A365D] disabled:opacity-50 text-white text-xs font-semibold transition-colors"
-                  >
-                    <Plus className="w-4 h-4" />
-                    كوبون جديد
-                  </button>
+                  offersSubTab === 'promotions' ? (
+                    <button
+                      type="button"
+                      disabled={!status?.dbBound}
+                      onClick={() => {
+                        setEditingPromotion(null);
+                        setPromotionDrawerOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#E86011] hover:bg-[#D5520A] disabled:opacity-50 text-white text-xs font-semibold transition-colors"
+                    >
+                      <Flame className="w-4 h-4" />
+                      عرض مباشر جديد
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={!status?.dbBound}
+                      onClick={() => {
+                        setEditingCoupon(null);
+                        setCouponDrawerOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0A2540] hover:bg-[#1A365D] disabled:opacity-50 text-white text-xs font-semibold transition-colors"
+                    >
+                      <Plus className="w-4 h-4" />
+                      كوبون جديد
+                    </button>
+                  )
                 }
               />
 
+              {/* Stripe Segmented Sub-tabs */}
+              <div className="inline-flex p-1 rounded-xl bg-white border border-[#E3E8EE] shadow-[0_1px_2px_rgba(10,37,64,0.04)] gap-1">
+                <button
+                  type="button"
+                  onClick={() => setOffersSubTab('promotions')}
+                  className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-colors ${
+                    offersSubTab === 'promotions'
+                      ? 'bg-[#FFF3EB] text-[#E86011]'
+                      : 'text-[#596780] hover:text-[#0A2540]'
+                  }`}
+                >
+                  <Flame className="w-3.5 h-3.5" />
+                  العروض المباشرة (بدون كوبون)
+                  <span className="text-[11px] px-1.5 py-0.5 rounded-md bg-white/80 tabular-nums">
+                    {promotions.length}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOffersSubTab('coupons')}
+                  className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-colors ${
+                    offersSubTab === 'coupons'
+                      ? 'bg-[#0A2540] text-white'
+                      : 'text-[#596780] hover:text-[#0A2540]'
+                  }`}
+                >
+                  <Ticket className="w-3.5 h-3.5" />
+                  أكواد الكوبونات
+                  <span
+                    className={`text-[11px] px-1.5 py-0.5 rounded-md tabular-nums ${
+                      offersSubTab === 'coupons' ? 'bg-white/15 text-white' : 'bg-[#F1F5F9] text-[#596780]'
+                    }`}
+                  >
+                    {coupons.length}
+                  </span>
+                </button>
+              </div>
+
+              {offersSubTab === 'promotions' ? (
+                <>
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                    <StripeMetricCard label="إجمالي العروض" value={promotions.length} icon={Flame} />
+                    <StripeMetricCard
+                      label="فعّالة الآن"
+                      value={promotions.filter((p) => p.active).length}
+                      tone="success"
+                    />
+                    <StripeMetricCard
+                      label="موقّفة"
+                      value={promotions.filter((p) => !p.active).length}
+                      tone="warning"
+                    />
+                    <StripeMetricCard
+                      label="مخصّصة لأقسام/منتجات"
+                      value={promotions.filter((p) => p.scope === 'selected').length}
+                      tone="accent"
+                    />
+                  </div>
+
+                  <div className="bg-white rounded-xl border border-[#E3E8EE] shadow-[0_1px_2px_rgba(10,37,64,0.04)] overflow-hidden">
+                    <div tabIndex={0} role="region" aria-label="جدول العروض المباشرة" className="overflow-x-auto">
+                      <table className="w-full border-separate border-spacing-0 text-right">
+                        <thead className="bg-[#F7F9FC] text-[11px] font-semibold text-[#596780]">
+                          <tr>
+                            <th className="py-2.5 px-4 border-b border-[#E3E8EE]">العرض والشارة</th>
+                            <th className="py-2.5 px-4 border-b border-[#E3E8EE]">الخصم</th>
+                            <th className="py-2.5 px-4 border-b border-[#E3E8EE]">النطاق</th>
+                            <th className="py-2.5 px-4 border-b border-[#E3E8EE]">المدة والجمع</th>
+                            <th className="py-2.5 px-4 border-b border-[#E3E8EE]">الحالة</th>
+                            <th className="py-2.5 px-4 border-b border-[#E3E8EE]">إجراء</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[#F1F5F9] text-xs">
+                          {promotionsLoading ? (
+                            <tr>
+                              <td colSpan={6} className="py-10 text-center text-[#596780]">
+                                <Loader2 className="w-5 h-5 animate-spin mx-auto mb-2" />
+                                جاري تحميل العروض المباشرة...
+                              </td>
+                            </tr>
+                          ) : promotions.length === 0 ? (
+                            <tr>
+                              <td colSpan={6} className="py-12 text-center text-[#596780] space-y-2">
+                                <p>لا توجد عروض مباشرة بعد — اضغط «عرض مباشر جديد» لخصم فوري بدون كوبون.</p>
+                              </td>
+                            </tr>
+                          ) : (
+                            promotions.map((p) => {
+                              const badgeLabel =
+                                p.badgeText ||
+                                (p.type === 'percent' ? `خصم ${p.value}%` : `خصم ${formatSAR(p.value, 'ar')}`);
+                              return (
+                                <tr key={p.id} className="hover:bg-[#F7F9FC] transition-colors">
+                                  <td className="py-3 px-4 border-b border-[#F1F5F9]">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setEditingPromotion(p);
+                                        setPromotionDrawerOpen(true);
+                                      }}
+                                      className="font-bold text-[#0A2540] hover:text-[#E86011] text-right block"
+                                    >
+                                      {p.name}
+                                    </button>
+                                    <span className="inline-flex items-center gap-1 mt-1 bg-[#E86011] text-white text-[10px] font-bold px-2 py-0.5 rounded-full">
+                                      <Flame className="w-2.5 h-2.5" />
+                                      {badgeLabel}
+                                    </span>
+                                  </td>
+                                  <td className="py-3 px-4 border-b border-[#F1F5F9] whitespace-nowrap">
+                                    <StripeBadge tone="accent">
+                                      {p.type === 'percent' ? `${p.value}%` : formatSAR(p.value, 'ar')}
+                                    </StripeBadge>
+                                    {p.maxDiscount && (
+                                      <p className="text-[10px] text-[#596780] mt-1">
+                                        سقف: {formatSAR(p.maxDiscount, 'ar')}
+                                      </p>
+                                    )}
+                                  </td>
+                                  <td className="py-3 px-4 border-b border-[#F1F5F9]">
+                                    {p.scope === 'all' ? (
+                                      <StripeBadge tone="neutral">كل المنتجات</StripeBadge>
+                                    ) : (
+                                      <div className="flex flex-wrap gap-1">
+                                        {p.includedCategories.length > 0 && (
+                                          <StripeBadge tone="success">{p.includedCategories.length} قسم</StripeBadge>
+                                        )}
+                                        {p.includedProducts.length > 0 && (
+                                          <StripeBadge tone="success">{p.includedProducts.length} منتج</StripeBadge>
+                                        )}
+                                      </div>
+                                    )}
+                                    {p.excludedProducts.length > 0 && (
+                                      <p className="text-[11px] text-[#DC2626] mt-1">
+                                        مستثنى: {p.excludedProducts.length} منتج
+                                      </p>
+                                    )}
+                                  </td>
+                                  <td className="py-3 px-4 border-b border-[#F1F5F9] text-[11px] text-[#596780] space-y-1">
+                                    {p.startsAt || p.endsAt ? (
+                                      <p className="font-mono">
+                                        {p.startsAt || 'فوري'} → {p.endsAt || 'مفتوح'}
+                                      </p>
+                                    ) : (
+                                      <p>مفتوح بدون تاريخ</p>
+                                    )}
+                                    <StripeBadge tone={p.stackableWithCoupon ? 'success' : 'neutral'}>
+                                      {p.stackableWithCoupon ? 'يُجمع مع كوبون' : 'لا يُجمع مع كوبون'}
+                                    </StripeBadge>
+                                  </td>
+                                  <td className="py-3 px-4 border-b border-[#F1F5F9]">
+                                    <StripeSwitch
+                                      checked={p.active}
+                                      onChange={(next) => void handleTogglePromotionActive(p, next)}
+                                      label={`تفعيل العرض ${p.name}`}
+                                    />
+                                  </td>
+                                  <td className="py-3 px-4 border-b border-[#F1F5F9]">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setEditingPromotion(p);
+                                        setPromotionDrawerOpen(true);
+                                      }}
+                                      className="text-xs font-semibold text-[#475569] hover:text-[#0A2540]"
+                                    >
+                                      تعديل
+                                    </button>
+                                  </td>
+                                </tr>
+                              );
+                            })
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <>
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                 <StripeMetricCard label="إجمالي الكوبونات" value={coupons.length} icon={Ticket} />
                 <StripeMetricCard
@@ -1543,10 +1911,205 @@ export function AdminDashboard() {
                   </table>
                 </div>
               </div>
+                </>
+              )}
             </div>
           )}
 
-          {/* ===================== TAB 4: R2 MEDIA STUDIO ===================== */}
+          {/* ===================== TAB 4: SALES REPS ===================== */}
+          {activeTab === 'reps' && (
+            <div className="space-y-5">
+              <StripePageHeader
+                title="فريق المبيعات والمندوبون"
+                subtitle="أضف مندوباً جديداً أو فعّل وأوقف أي مندوب فوراً، وانسخ روابط الكتالوج والجملة والباركود بضغطة واحدة."
+                secondaryActions={
+                  reps.length === 0 && Object.keys(SITE_CONFIG.reps || {}).length > 0 ? (
+                    <button
+                      type="button"
+                      disabled={!status?.dbBound}
+                      onClick={() => void handleSeedStaticReps()}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#E3E8EE] bg-white hover:bg-[#F7F9FC] text-xs font-semibold text-[#475569]"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      استيراد المندوبين الحاليين
+                    </button>
+                  ) : undefined
+                }
+                primaryAction={
+                  <button
+                    type="button"
+                    disabled={!status?.dbBound}
+                    onClick={() => {
+                      setEditingRep(null);
+                      setRepDrawerOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0A2540] hover:bg-[#1A365D] disabled:opacity-50 text-white text-xs font-semibold transition-colors"
+                  >
+                    <Plus className="w-4 h-4" />
+                    مندوب جديد
+                  </button>
+                }
+              />
+
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                <StripeMetricCard label="إجمالي المندوبين" value={reps.length} icon={Users} />
+                <StripeMetricCard
+                  label="مفعّلون الآن"
+                  value={reps.filter((r) => r.active).length}
+                  tone="success"
+                />
+                <StripeMetricCard
+                  label="موقّفون"
+                  value={reps.filter((r) => !r.active).length}
+                  tone="warning"
+                />
+                <StripeMetricCard
+                  label="صفحة الباركود QR"
+                  value="مباشر"
+                  hint="تتحدث تلقائياً مع المندوبين الفعّالين"
+                  tone="accent"
+                  onClick={() => window.open('/qr/', '_blank', 'noopener,noreferrer')}
+                />
+              </div>
+
+              <div className="bg-white rounded-xl border border-[#E3E8EE] shadow-[0_1px_2px_rgba(10,37,64,0.04)] overflow-hidden">
+                <div tabIndex={0} role="region" aria-label="جدول المندوبين" className="overflow-x-auto">
+                  <table className="w-full border-separate border-spacing-0 text-right">
+                    <thead className="bg-[#F7F9FC] text-[11px] font-semibold text-[#596780]">
+                      <tr>
+                        <th className="py-2.5 px-4 border-b border-[#E3E8EE]">المندوب</th>
+                        <th className="py-2.5 px-4 border-b border-[#E3E8EE]">رقم واتساب</th>
+                        <th className="py-2.5 px-4 border-b border-[#E3E8EE]">الحالة</th>
+                        <th className="py-2.5 px-4 border-b border-[#E3E8EE]">نسخ الروابط المباشرة</th>
+                        <th className="py-2.5 px-4 border-b border-[#E3E8EE]">إجراءات</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#F1F5F9] text-xs">
+                      {repsLoading ? (
+                        <tr>
+                          <td colSpan={5} className="py-10 text-center text-[#596780]">
+                            <Loader2 className="w-5 h-5 animate-spin mx-auto mb-2" />
+                            جاري تحميل المندوبين...
+                          </td>
+                        </tr>
+                      ) : reps.length === 0 ? (
+                        <tr>
+                          <td colSpan={5} className="py-12 text-center text-[#596780]">
+                            لا يوجد مندوبون بعد — اضغط «مندوب جديد» للإضافة.
+                          </td>
+                        </tr>
+                      ) : (
+                        reps.map((r) => {
+                          const cat1Url = `https://catalog.silvsquare.com/catalog/?rep=${encodeURIComponent(r.slug)}`;
+                          const cat2Url = `https://catalog.silvsquare.com/catalog2/?rep=${encodeURIComponent(r.slug)}`;
+                          const qrUrl = `https://catalog.silvsquare.com/qr/?rep=${encodeURIComponent(r.slug)}`;
+                          return (
+                            <tr key={r.slug} className="hover:bg-[#F7F9FC] transition-colors">
+                              <td className="py-3 px-4 border-b border-[#F1F5F9]">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingRep(r);
+                                    setRepDrawerOpen(true);
+                                  }}
+                                  className="font-bold text-[#0A2540] hover:text-[#E86011] text-right block"
+                                >
+                                  {r.name || r.slug}
+                                </button>
+                                <p className="text-[11px] font-mono text-[#596780] mt-0.5">
+                                  ?rep={r.slug}
+                                  {r.notes ? ` • ${r.notes}` : ''}
+                                </p>
+                              </td>
+                              <td className="py-3 px-4 border-b border-[#F1F5F9] font-mono text-xs text-[#0A2540]" dir="ltr">
+                                +{r.phone}
+                              </td>
+                              <td className="py-3 px-4 border-b border-[#F1F5F9]">
+                                <div className="flex items-center gap-2">
+                                  <StripeSwitch
+                                    checked={r.active}
+                                    onChange={(next) => void handleToggleRepActive(r, next)}
+                                    label={`تفعيل المندوب ${r.name || r.slug}`}
+                                  />
+                                  <StripeBadge tone={r.active ? 'success' : 'neutral'}>
+                                    {r.active ? 'فعّال' : 'موقّف'}
+                                  </StripeBadge>
+                                </div>
+                              </td>
+                              <td className="py-3 px-4 border-b border-[#F1F5F9]">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleCopyLink(cat1Url, `cat1-${r.slug}`)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-[#E3E8EE] bg-white hover:bg-[#F1F5F9] text-[11px] font-semibold text-[#0A2540]"
+                                  >
+                                    {copiedCode === `cat1-${r.slug}` ? (
+                                      <Check className="w-3 h-3 text-[#0E9F6E]" />
+                                    ) : (
+                                      <Copy className="w-3 h-3" />
+                                    )}
+                                    الكتالوج
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleCopyLink(cat2Url, `cat2-${r.slug}`)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-[#E3E8EE] bg-white hover:bg-[#F1F5F9] text-[11px] font-semibold text-[#0A2540]"
+                                  >
+                                    {copiedCode === `cat2-${r.slug}` ? (
+                                      <Check className="w-3 h-3 text-[#0E9F6E]" />
+                                    ) : (
+                                      <Copy className="w-3 h-3" />
+                                    )}
+                                    الجملة
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleCopyLink(qrUrl, `qr-${r.slug}`)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-[#E3E8EE] bg-white hover:bg-[#F1F5F9] text-[11px] font-semibold text-[#0A2540]"
+                                  >
+                                    {copiedCode === `qr-${r.slug}` ? (
+                                      <Check className="w-3 h-3 text-[#0E9F6E]" />
+                                    ) : (
+                                      <Copy className="w-3 h-3" />
+                                    )}
+                                    QR
+                                  </button>
+                                </div>
+                              </td>
+                              <td className="py-3 px-4 border-b border-[#F1F5F9]">
+                                <div className="flex items-center gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingRep(r);
+                                      setRepDrawerOpen(true);
+                                    }}
+                                    className="text-xs font-semibold text-[#475569] hover:text-[#0A2540]"
+                                  >
+                                    تعديل
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleDeleteRep(r)}
+                                    aria-label={`حذف ${r.name || r.slug}`}
+                                    className="p-1 text-[#94A3B8] hover:text-[#DC2626] rounded"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ===================== TAB 5: MEDIA LIBRARY ===================== */}
           {activeTab === 'media' && (
             <R2MediaStudio
               onToast={showToast}
@@ -1557,12 +2120,12 @@ export function AdminDashboard() {
             />
           )}
 
-          {/* ===================== TAB 5: SETTINGS & REPS ===================== */}
+          {/* ===================== TAB 6: SETTINGS ===================== */}
           {activeTab === 'settings' && (
             <div className="space-y-6">
               <StripePageHeader
-                title="الإعدادات والمندوبون"
-                subtitle="إعدادات الكتالوج وروابط فريق المبيعات والمزامنة مع قاعدة البيانات D1."
+                title="الإعدادات"
+                subtitle="إعدادات الكتالوج والتواصل والمزامنة المباشرة مع Google Sheets وقاعدة البيانات."
               />
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
@@ -1652,51 +2215,53 @@ export function AdminDashboard() {
                   </button>
                 </form>
 
-                {/* Sales Reps Links Directory */}
-                <div className="bg-white rounded-xl border border-[#E3E8EE] p-5 space-y-4">
-                  <h2 className="text-sm font-bold text-[#0A2540] pb-2 border-b border-[#F1F5F9]">
-                    روابط فريق المبيعات
-                  </h2>
-                  <div className="divide-y divide-[#F1F5F9]">
-                    {Object.entries(SITE_CONFIG.reps || {}).map(([repKey, repPhone]) => {
-                      const catUrl = `https://catalog.silvsquare.com/catalog/?rep=${repKey}`;
-                      const qrUrl = `https://catalog.silvsquare.com/qr/?rep=${repKey}`;
-                      return (
-                        <div key={repKey} className="py-2.5 flex items-center justify-between gap-2 text-xs">
-                          <div>
-                            <p className="font-bold text-[#0A2540] font-mono">{repKey}</p>
-                            <p className="text-[11px] font-mono text-[#596780]">{repPhone}</p>
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => void handleCopyLink(catUrl, `cat-${repKey}`)}
-                              className="px-2.5 py-1 rounded-md border border-[#E3E8EE] hover:bg-[#F7F9FC] text-[11px] font-semibold"
-                            >
-                              رابط الكتالوج
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => void handleCopyLink(qrUrl, `qr-${repKey}`)}
-                              className="px-2.5 py-1 rounded-md border border-[#E3E8EE] hover:bg-[#F7F9FC] text-[11px] font-semibold"
-                            >
-                              باركود QR
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })}
+                {/* Quick Reps Shortcut Card */}
+                <div className="bg-white rounded-xl border border-[#E3E8EE] p-5 flex flex-col justify-between gap-4">
+                  <div className="space-y-2">
+                    <h2 className="text-sm font-bold text-[#0A2540] pb-2 border-b border-[#F1F5F9]">
+                      فريق المبيعات والمندوبون
+                    </h2>
+                    <p className="text-xs text-[#596780] leading-relaxed">
+                      أصبح بإمكانك إضافة مندوبين جدد، تفعيلهم أو إيقافهم فوراً، ونسخ روابط الكتالوج والباركود مباشرة من تبويب{' '}
+                      <strong>المندوبون</strong>.
+                    </p>
+                    <div className="flex items-center gap-3 pt-2">
+                      <StripeBadge tone="success">فعّال: {reps.filter((r) => r.active).length}</StripeBadge>
+                      <StripeBadge tone="neutral">الإجمالي: {reps.length}</StripeBadge>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('reps')}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0A2540] hover:bg-[#1A365D] text-white text-xs font-semibold"
+                    >
+                      <Users className="w-3.5 h-3.5" />
+                      فتح إدارة المندوبين
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!status?.dbBound}
+                      onClick={() => {
+                        setEditingRep(null);
+                        setRepDrawerOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#E3E8EE] bg-white hover:bg-[#F7F9FC] text-xs font-semibold text-[#0A2540]"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      إضافة مندوب
+                    </button>
                   </div>
                 </div>
               </div>
 
-              {/* D1 Full Sync Utility (All products from Google Sheets) */}
+              {/* Full Sync Utility (All products from Google Sheets) */}
               <div className="bg-white rounded-xl border border-[#E3E8EE] p-5 space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div>
-                    <h2 className="text-sm font-bold text-[#0A2540]">مزامنة كل المنتجات من Google Sheets إلى D1</h2>
+                    <h2 className="text-sm font-bold text-[#0A2540]">مزامنة كل المنتجات من Google Sheets إلى قاعدة البيانات</h2>
                     <p className="text-xs text-[#596780] mt-1">
-                      يسحب كل منتجات الكتالوج الأساسي وكتالوج الجملة من Google Sheets مباشرة ويحدّثها في D1 فوراً مع الحفاظ على الأسعار اللي أضفتها في اللوحة.
+                      يسحب كل منتجات الكتالوج الأساسي وكتالوج الجملة من Google Sheets مباشرة ويحدّثها في قاعدة البيانات فوراً مع الحفاظ على الأسعار اللي أضفتها في اللوحة.
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -1724,9 +2289,9 @@ export function AdminDashboard() {
                 {/* Magic Button Webhook Info */}
                 <div className="pt-4 border-t border-[#F1F5F9] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="text-xs font-bold text-[#0A2540]">رابط الزر السحري في Google Sheets (Webhook)</p>
+                    <p className="text-xs font-bold text-[#0A2540]">رابط الزر السحري في Google Sheets</p>
                     <p className="text-[11px] text-[#596780] mt-0.5">
-                      انسخ كود <code className="font-mono">scripts/google-apps-script-magic-button.js</code> في Apps Script وأضف <code className="font-mono">SYNC_WEBHOOK_SECRET</code> في Cloudflare Pages.
+                      يربط التحديث التلقائي من ملف الشيت مع قاعدة بيانات المتجر مباشرة.
                     </p>
                   </div>
                   <button
@@ -1751,7 +2316,7 @@ export function AdminDashboard() {
         categories={categoryNames}
         onClose={() => setProductDrawerOpen(false)}
         onSaved={() => {
-          showToast('success', 'تم حفظ المنتج في D1 فوراً.');
+          showToast('success', 'تم حفظ المنتج في قاعدة البيانات فوراً.');
           void loadProducts();
           void loadStatus();
         }}
@@ -1763,9 +2328,33 @@ export function AdminDashboard() {
         categories={categories}
         onClose={() => setCouponDrawerOpen(false)}
         onSaved={() => {
-          showToast('success', 'تم حفظ الكوبون في D1 فوراً.');
+          showToast('success', 'تم حفظ الكوبون في قاعدة البيانات فوراً.');
           setSelectedIds([]);
           void loadCoupons();
+          void loadStatus();
+        }}
+      />
+
+      <PromotionDrawer
+        promotion={editingPromotion}
+        open={promotionDrawerOpen}
+        categories={categories}
+        onClose={() => setPromotionDrawerOpen(false)}
+        onSaved={() => {
+          showToast('success', 'تم حفظ العرض المباشر وتفعيله فوراً.');
+          setSelectedIds([]);
+          void loadPromotions();
+          void loadStatus();
+        }}
+      />
+
+      <RepDrawer
+        rep={editingRep}
+        open={repDrawerOpen}
+        onClose={() => setRepDrawerOpen(false)}
+        onSaved={() => {
+          showToast('success', 'تم حفظ بيانات المندوب فوراً.');
+          void loadReps();
           void loadStatus();
         }}
       />

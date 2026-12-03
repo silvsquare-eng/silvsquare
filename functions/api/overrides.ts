@@ -18,10 +18,49 @@ interface OverrideRow {
   additional_images: string;
 }
 
+interface PromotionRow {
+  id: string;
+  name: string;
+  badge_text: string;
+  type: 'percent' | 'fixed';
+  value: number;
+  max_discount: number | null;
+  scope: 'all' | 'selected';
+  included_products: string;
+  included_categories: string;
+  excluded_products: string;
+  starts_at: string | null;
+  ends_at: string | null;
+  priority: number;
+  stackable_with_coupon: number;
+}
+
+interface RepRow {
+  slug: string;
+  name: string;
+  phone: string;
+  active: number;
+}
+
+function isWithinRiyadhWindow(startsAt?: string | null, endsAt?: string | null): boolean {
+  const now = Date.now();
+  if (startsAt && startsAt.trim()) {
+    const s = startsAt.trim();
+    const ms = /^\d{4}-\d{2}-\d{2}$/.test(s) ? Date.parse(`${s}T00:00:00+03:00`) : Date.parse(s);
+    if (!Number.isNaN(ms) && now < ms) return false;
+  }
+  if (endsAt && endsAt.trim()) {
+    const e = endsAt.trim();
+    const ms = /^\d{4}-\d{2}-\d{2}$/.test(e) ? Date.parse(`${e}T23:59:59+03:00`) : Date.parse(e);
+    if (!Number.isNaN(ms) && now > ms) return false;
+  }
+  return true;
+}
+
 /**
  * Public lightweight live-overlay endpoint backed by D1.
- * Surfaces live price, printing, publish/unpublish, R2 images, and catalog transfers
- * within seconds without rebuilding static Astro pages.
+ * Surfaces live price, printing, publish/unpublish, R2 images, catalog transfers,
+ * and active automatic promotions within seconds without rebuilding static Astro pages.
  */
 export async function onRequestGet(context: PagesContext): Promise<Response> {
   const { env } = context;
@@ -29,7 +68,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
 
   if (!db) {
     return new Response(
-      JSON.stringify({ ok: true, source: 'static', products: {}, moved: [], settings: {} }),
+      JSON.stringify({ ok: true, source: 'static', products: {}, moved: [], promotions: [], reps: {}, settings: {} }),
       {
         status: 200,
         headers: {
@@ -43,7 +82,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
 
   try {
     await ensureD1Schema(db);
-    const [prodRes, settingsRes] = await Promise.all([
+    const [prodRes, settingsRes, promoRes, repsRes] = await Promise.all([
       db.prepare(
         `SELECT id, catalog_group, catalog_override, name, name_en, category, category_en,
                 description, description_en, base_price, printable, coupon_excluded, active,
@@ -61,6 +100,15 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
         `SELECT key, value FROM settings
          WHERE key IN ('catalog.show_catalog2_nav', 'catalog.catalog2_label_ar', 'catalog.catalog2_label_en')`
       ).all<{ key: string; value: string }>(),
+      db.prepare(
+        `SELECT id, name, badge_text, type, value, max_discount, scope,
+                included_products, included_categories, excluded_products,
+                starts_at, ends_at, priority, stackable_with_coupon
+         FROM promotions
+         WHERE active = 1
+         ORDER BY priority ASC, updated_at DESC`
+      ).all<PromotionRow>(),
+      db.prepare(`SELECT slug, name, phone, active FROM reps ORDER BY slug ASC`).all<RepRow>(),
     ]);
 
     const products: Record<
@@ -137,8 +185,35 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
       settings[s.key] = s.value;
     }
 
+    const promotions = (promoRes.results || [])
+      .filter((p) => isWithinRiyadhWindow(p.starts_at, p.ends_at))
+      .map((p) => ({
+        id: p.id,
+        name: p.name,
+        badgeText: p.badge_text || '',
+        type: p.type === 'fixed' ? 'fixed' : 'percent',
+        value: Number(p.value),
+        ...(p.max_discount && Number(p.max_discount) > 0 ? { maxDiscount: Number(p.max_discount) } : {}),
+        scope: p.scope === 'selected' ? 'selected' : 'all',
+        includedProducts: safeJsonParse<string[]>(p.included_products, []),
+        includedCategories: safeJsonParse<string[]>(p.included_categories, []),
+        excludedProducts: safeJsonParse<string[]>(p.excluded_products, []),
+        priority: Number(p.priority || 10),
+        stackableWithCoupon: p.stackable_with_coupon !== 0,
+      }));
+
+    const reps: Record<string, { phone: string; name?: string; active: boolean }> = {};
+    for (const r of repsRes.results || []) {
+      if (!r.slug) continue;
+      reps[r.slug.toLowerCase()] = {
+        phone: r.phone,
+        ...(r.name ? { name: r.name } : {}),
+        active: r.active !== 0,
+      };
+    }
+
     return new Response(
-      JSON.stringify({ ok: true, source: 'd1', products, moved, settings }),
+      JSON.stringify({ ok: true, source: 'd1', products, moved, promotions, reps, settings }),
       {
         status: 200,
         headers: {
@@ -150,7 +225,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     );
   } catch {
     return new Response(
-      JSON.stringify({ ok: true, source: 'fallback', products: {}, moved: [], settings: {} }),
+      JSON.stringify({ ok: true, source: 'fallback', products: {}, moved: [], promotions: [], reps: {}, settings: {} }),
       {
         status: 200,
         headers: {

@@ -16,6 +16,10 @@ export interface AdminStatus {
     couponExcludedCount: number;
     totalCoupons: number;
     activeCoupons: number;
+    totalPromotions?: number;
+    activePromotions?: number;
+    totalReps?: number;
+    activeReps?: number;
   };
 }
 
@@ -56,6 +60,36 @@ export interface AdminCoupon {
   updatedAt?: string;
 }
 
+export interface AdminPromotion {
+  id: string;
+  name: string;
+  badgeText: string;
+  type: 'percent' | 'fixed';
+  value: number;
+  maxDiscount: number | null;
+  scope: 'all' | 'selected';
+  includedProducts: string[];
+  includedCategories: string[];
+  excludedProducts: string[];
+  startsAt: string;
+  endsAt: string;
+  active: boolean;
+  priority: number;
+  stackableWithCoupon: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface AdminRep {
+  slug: string;
+  name: string;
+  phone: string;
+  active: boolean;
+  notes: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface R2MediaItem {
   key: string;
   filename: string;
@@ -88,7 +122,7 @@ export async function uploadFilesToR2(
   });
   const ct = res.headers.get('content-type') || '';
   if (!ct.includes('application/json')) {
-    throw new Error('خدمة R2 غير نشطة في هذه البيئة.');
+    throw new Error('خدمة مكتبة الصور غير نشطة في هذه البيئة.');
   }
   const data = (await res.json()) as { ok?: boolean; uploaded?: R2MediaItem[]; message?: string };
   if (!res.ok || !data.ok) {

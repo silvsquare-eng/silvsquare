@@ -179,6 +179,130 @@ export function describeCoupon(coupon: AppliedCoupon, lang: 'ar' | 'en' = 'ar'):
     : `خصم ${formatSAR(coupon.value, 'ar')}`;
 }
 
+export interface ActivePromotion {
+  id: string;
+  name: string;
+  badgeText?: string;
+  type: CouponType;
+  value: number;
+  maxDiscount?: number;
+  scope: CouponScope;
+  includedProducts?: string[];
+  includedCategories?: string[];
+  excludedProducts?: string[];
+  priority?: number;
+  stackableWithCoupon?: boolean;
+}
+
+export interface ResolvedItemPromotion {
+  promo: ActivePromotion;
+  badgeText: string;
+  originalUnitPrice: number | null;
+  discountedUnitPrice: number | null;
+  unitSavings: number;
+  stackableWithCoupon: boolean;
+}
+
+export function isItemCoveredByPromotion(
+  item: CouponTargetItem,
+  promo: ActivePromotion
+): boolean {
+  const itemId = (item.id || '').trim().toUpperCase();
+  const excluded = (promo.excludedProducts || []).map((s) => s.trim().toUpperCase()).filter(Boolean);
+  if (itemId && excluded.includes(itemId)) return false;
+
+  const incProducts = (promo.includedProducts || []).map((s) => s.trim().toUpperCase()).filter(Boolean);
+  const incCategories = (promo.includedCategories || []).map((s) => normalizeText(s)).filter(Boolean);
+
+  if (itemId && incProducts.includes(itemId)) return true;
+
+  if (incCategories.length > 0) {
+    const itemCats = [item.category, item.categoryEn, item.categoryDisplay]
+      .filter((c): c is string => Boolean(c && c.trim()))
+      .map((c) => normalizeText(c));
+    for (const ic of itemCats) {
+      if (incCategories.some((rule) => ic === rule || ic.includes(rule) || rule.includes(ic))) {
+        return true;
+      }
+    }
+  }
+
+  if (promo.scope === 'selected' || incProducts.length > 0 || incCategories.length > 0) {
+    return false;
+  }
+
+  return true;
+}
+
+export function formatPromotionBadge(promo: ActivePromotion, lang: 'ar' | 'en' = 'ar'): string {
+  if (promo.badgeText && promo.badgeText.trim()) return promo.badgeText.trim();
+  if (promo.type === 'percent') {
+    return lang === 'en' ? `${promo.value}% OFF` : `خصم ${promo.value}%`;
+  }
+  return lang === 'en' ? `${formatSAR(promo.value, 'en')} OFF` : `خصم ${formatSAR(promo.value, 'ar')}`;
+}
+
+/**
+ * Picks the single best active automatic promotion for an item (highest SAR savings when priced,
+ * or highest priority when unpriced). Never double-stacks multiple automatic offers.
+ */
+export function resolveBestPromotionForItem(
+  item: CouponTargetItem,
+  unitPrice: number | null,
+  promotions: ActivePromotion[],
+  lang: 'ar' | 'en' = 'ar'
+): ResolvedItemPromotion | null {
+  if (!Array.isArray(promotions) || promotions.length === 0) return null;
+
+  const eligible = promotions.filter((p) => p.value > 0 && isItemCoveredByPromotion(item, p));
+  if (eligible.length === 0) return null;
+
+  const safePrice =
+    typeof unitPrice === 'number' && Number.isFinite(unitPrice) && unitPrice > 0
+      ? Math.round(unitPrice * 100) / 100
+      : null;
+
+  let best: ResolvedItemPromotion | null = null;
+
+  for (const promo of eligible) {
+    let unitSavings = 0;
+    let discountedUnitPrice: number | null = safePrice;
+
+    if (safePrice !== null) {
+      let raw = promo.type === 'percent'
+        ? (safePrice * Math.min(100, promo.value)) / 100
+        : promo.value;
+      if (promo.type === 'percent' && promo.maxDiscount && promo.maxDiscount > 0) {
+        raw = Math.min(raw, promo.maxDiscount);
+      }
+      unitSavings = Math.min(safePrice, Math.round(raw * 100) / 100);
+      discountedUnitPrice = Math.max(0, Math.round((safePrice - unitSavings) * 100) / 100);
+    }
+
+    const candidate: ResolvedItemPromotion = {
+      promo,
+      badgeText: formatPromotionBadge(promo, lang),
+      originalUnitPrice: safePrice,
+      discountedUnitPrice,
+      unitSavings,
+      stackableWithCoupon: promo.stackableWithCoupon !== false,
+    };
+
+    if (!best) {
+      best = candidate;
+    } else if (safePrice !== null && candidate.unitSavings > best.unitSavings) {
+      best = candidate;
+    } else if (
+      safePrice === null &&
+      (candidate.promo.priority ?? 10) < (best.promo.priority ?? 10)
+    ) {
+      best = candidate;
+    }
+  }
+
+  return best;
+}
+
 export interface CouponCalculation {
   subtotal: number;
   discount: number;

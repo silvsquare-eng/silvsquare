@@ -14,6 +14,10 @@ export interface QuoteCartItem {
   printType: PrintType;
   printable?: boolean;
   unitPrice?: number;
+  originalUnitPrice?: number;
+  promoName?: string;
+  promoBadge?: string;
+  promoStackable?: boolean;
   couponExcluded?: boolean;
   couponCodes?: string[];
   optionsSummary?: string;
@@ -219,6 +223,10 @@ export function addToQuoteCart(item: Omit<QuoteCartItem, 'key'>) {
             ...x,
             quantity: x.quantity + normalizedItem.quantity,
             unitPrice: normalizedItem.unitPrice ?? x.unitPrice,
+            originalUnitPrice: normalizedItem.originalUnitPrice ?? x.originalUnitPrice,
+            promoName: normalizedItem.promoName ?? x.promoName,
+            promoBadge: normalizedItem.promoBadge ?? x.promoBadge,
+            promoStackable: normalizedItem.promoStackable ?? x.promoStackable,
             printable: normalizedItem.printable ?? x.printable,
             couponExcluded: normalizedItem.couponExcluded ?? x.couponExcluded,
             couponCodes: normalizedItem.couponCodes ?? x.couponCodes,

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { X, Trash2, ShoppingBag, MessageCircle, Plus, Minus, Ticket, Loader2, Check } from 'lucide-react';
+import { X, Trash2, ShoppingBag, MessageCircle, Plus, Minus, Ticket, Loader2, Check, Flame } from 'lucide-react';
 import { useQuoteCart } from '@/stores/quoteCart';
+import { useLiveOverrides } from '@/stores/liveOverrides';
 import { useRepNumber } from '@/hooks/useRepNumber';
 import { SITE_URL } from '@/utils/seo';
 import {
@@ -9,6 +10,7 @@ import {
   formatSAR,
   isCouponTargeted,
   isItemEligibleForCoupon,
+  resolveBestPromotionForItem,
 } from '@/utils/pricing';
 
 export function QuoteCartDrawer({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
@@ -26,6 +28,7 @@ export function QuoteCartDrawer({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
     removeAppliedCoupon,
   } = useQuoteCart();
   const phoneNumber = useRepNumber();
+  const liveOverrides = useLiveOverrides();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [businessName, setBusinessName] = useState('');
   const [city, setCity] = useState('');
@@ -84,26 +87,92 @@ export function QuoteCartDrawer({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
     };
   }, [closeQuoteDrawer]);
 
-  const { pricedSubtotal, eligibleSubtotal, pricedCount, unpricedCount, eligibleItemCount } = useMemo(() => {
+  // Resolve live automatic offer per cart item so offers starting/expiring update immediately
+  const resolvedItems = useMemo(() => {
+    return items.map((item) => {
+      const liveOv = liveOverrides.source === 'd1' ? liveOverrides.products[item.id] : undefined;
+      const baseUnitPrice =
+        liveOv && liveOv.p !== undefined
+          ? (typeof liveOv.p === 'number' && liveOv.p > 0 ? liveOv.p : undefined)
+          : (item.originalUnitPrice ?? item.unitPrice);
+
+      if (liveOverrides.loaded) {
+        const promo = resolveBestPromotionForItem(
+          {
+            id: item.id,
+            category: item.category,
+            categoryDisplay: item.category,
+          },
+          baseUnitPrice ?? null,
+          liveOverrides.promotions,
+          lang
+        );
+        const hasPromoDiscount = Boolean(
+          promo && promo.unitSavings > 0 && promo.discountedUnitPrice !== null
+        );
+        const effectiveUnitPrice = hasPromoDiscount
+          ? (promo!.discountedUnitPrice as number)
+          : baseUnitPrice;
+        return {
+          item,
+          effectiveUnitPrice,
+          originalUnitPrice: hasPromoDiscount ? baseUnitPrice : undefined,
+          promoName: promo?.promo.name,
+          promoBadge: promo?.badgeText,
+          promoStackable: promo ? promo.stackableWithCoupon : true,
+          unitPromoSavings: promo?.unitSavings ?? 0,
+        };
+      }
+
+      const hasStoredDiscount = Boolean(
+        item.originalUnitPrice && item.unitPrice && item.originalUnitPrice > item.unitPrice
+      );
+      return {
+        item,
+        effectiveUnitPrice: item.unitPrice,
+        originalUnitPrice: hasStoredDiscount ? item.originalUnitPrice : undefined,
+        promoName: item.promoName,
+        promoBadge: item.promoBadge,
+        promoStackable: item.promoStackable !== false,
+        unitPromoSavings: hasStoredDiscount
+          ? Math.round(((item.originalUnitPrice as number) - (item.unitPrice as number)) * 100) / 100
+          : 0,
+      };
+    });
+  }, [items, liveOverrides, lang]);
+
+  const {
+    pricedSubtotal,
+    promoTotalSavings,
+    eligibleSubtotal,
+    pricedCount,
+    unpricedCount,
+    eligibleItemCount,
+  } = useMemo(() => {
     let subtotal = 0;
+    let promoSavings = 0;
     let eligible = 0;
     let priced = 0;
     let unpriced = 0;
     let eligibleCount = 0;
-    for (const item of items) {
-      const itemEligible = isItemEligibleForCoupon(
-        {
-          id: item.id,
-          category: item.category,
-          couponExcluded: item.couponExcluded,
-          couponCodes: item.couponCodes,
-        },
-        appliedCoupon
-      );
+    for (const row of resolvedItems) {
+      const { item, effectiveUnitPrice, promoStackable, unitPromoSavings } = row;
+      const itemEligible =
+        promoStackable &&
+        isItemEligibleForCoupon(
+          {
+            id: item.id,
+            category: item.category,
+            couponExcluded: item.couponExcluded,
+            couponCodes: item.couponCodes,
+          },
+          appliedCoupon
+        );
       if (itemEligible) eligibleCount++;
-      if (typeof item.unitPrice === 'number' && Number.isFinite(item.unitPrice) && item.unitPrice > 0) {
-        const line = item.unitPrice * item.quantity;
+      if (typeof effectiveUnitPrice === 'number' && Number.isFinite(effectiveUnitPrice) && effectiveUnitPrice > 0) {
+        const line = effectiveUnitPrice * item.quantity;
         subtotal += line;
+        promoSavings += unitPromoSavings * item.quantity;
         priced++;
         if (itemEligible) eligible += line;
       } else {
@@ -112,12 +181,13 @@ export function QuoteCartDrawer({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
     }
     return {
       pricedSubtotal: Math.round(subtotal * 100) / 100,
+      promoTotalSavings: Math.round(promoSavings * 100) / 100,
       eligibleSubtotal: Math.round(eligible * 100) / 100,
       pricedCount: priced,
       unpricedCount: unpriced,
       eligibleItemCount: eligibleCount,
     };
-  }, [items, appliedCoupon]);
+  }, [resolvedItems, appliedCoupon]);
 
   const targetedCoupon = isCouponTargeted(appliedCoupon);
 
@@ -165,7 +235,7 @@ export function QuoteCartDrawer({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
     }
     if (businessName.trim() || city.trim()) lines.push('');
 
-    items.forEach((item, idx) => {
+    resolvedItems.forEach(({ item, effectiveUnitPrice, originalUnitPrice, promoName, promoBadge }, idx) => {
       const printLabel =
         item.printable === false
           ? (lang === 'en' ? 'Ready Stock (No Print)' : 'جاهز (بدون طباعة)')
@@ -181,12 +251,23 @@ export function QuoteCartDrawer({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
           ? `   • Qty: ${item.quantity} | Type: ${printLabel}`
           : `   • الكمية: ${item.quantity} | النوع: ${printLabel}`
       );
-      if (typeof item.unitPrice === 'number' && item.unitPrice > 0) {
-        const lineTotal = Math.round(item.unitPrice * item.quantity * 100) / 100;
+      if (promoName || promoBadge) {
         lines.push(
           lang === 'en'
-            ? `   • Price: ${formatSAR(item.unitPrice, 'en')} × ${item.quantity} = ${formatSAR(lineTotal, 'en')}`
-            : `   • السعر: ${formatSAR(item.unitPrice, 'ar')} × ${item.quantity} = ${formatSAR(lineTotal, 'ar')}`
+            ? `   • 🔥 Direct Offer: ${promoName || promoBadge}${promoName && promoBadge ? ` (${promoBadge})` : ''}`
+            : `   • 🔥 العرض المباشر: ${promoName || promoBadge}${promoName && promoBadge ? ` (${promoBadge})` : ''}`
+        );
+      }
+      if (typeof effectiveUnitPrice === 'number' && effectiveUnitPrice > 0) {
+        const lineTotal = Math.round(effectiveUnitPrice * item.quantity * 100) / 100;
+        const wasText =
+          originalUnitPrice && originalUnitPrice > effectiveUnitPrice
+            ? (lang === 'en' ? ` (was ${formatSAR(originalUnitPrice, 'en')})` : ` (بدل ${formatSAR(originalUnitPrice, 'ar')})`)
+            : '';
+        lines.push(
+          lang === 'en'
+            ? `   • Price: ${formatSAR(effectiveUnitPrice, 'en')}${wasText} × ${item.quantity} = ${formatSAR(lineTotal, 'en')}`
+            : `   • السعر: ${formatSAR(effectiveUnitPrice, 'ar')}${wasText} × ${item.quantity} = ${formatSAR(lineTotal, 'ar')}`
         );
       }
       if (item.optionsSummary) {
@@ -198,6 +279,14 @@ export function QuoteCartDrawer({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
     if (pricedSubtotal > 0 || appliedCoupon) {
       lines.push('');
       lines.push('──────────');
+    }
+
+    if (promoTotalSavings > 0) {
+      lines.push(
+        lang === 'en'
+          ? `🔥 Direct Offer Savings: -${formatSAR(promoTotalSavings, 'en')}`
+          : `🔥 توفير العروض المباشرة: -${formatSAR(promoTotalSavings, 'ar')}`
+      );
     }
 
     if (pricedSubtotal > 0) {
@@ -356,19 +445,27 @@ export function QuoteCartDrawer({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
                 </button>
               </div>
 
-              {items.map((item) => {
-                const hasPrice = typeof item.unitPrice === 'number' && item.unitPrice > 0;
-                const lineTotal = hasPrice ? Math.round((item.unitPrice as number) * item.quantity * 100) / 100 : 0;
-                const itemCovered = isItemEligibleForCoupon(
-                  {
-                    id: item.id,
-                    category: item.category,
-                    couponExcluded: item.couponExcluded,
-                    couponCodes: item.couponCodes,
-                  },
-                  appliedCoupon
+              {resolvedItems.map(({ item, effectiveUnitPrice, originalUnitPrice, promoBadge, promoStackable }) => {
+                const hasPrice = typeof effectiveUnitPrice === 'number' && effectiveUnitPrice > 0;
+                const lineTotal = hasPrice ? Math.round((effectiveUnitPrice as number) * item.quantity * 100) / 100 : 0;
+                const originalLineTotal =
+                  originalUnitPrice && originalUnitPrice > (effectiveUnitPrice || 0)
+                    ? Math.round(originalUnitPrice * item.quantity * 100) / 100
+                    : 0;
+                const itemCovered =
+                  promoStackable &&
+                  isItemEligibleForCoupon(
+                    {
+                      id: item.id,
+                      category: item.category,
+                      couponExcluded: item.couponExcluded,
+                      couponCodes: item.couponCodes,
+                    },
+                    appliedCoupon
+                  );
+                const showCoverageBadge = Boolean(
+                  appliedCoupon && (targetedCoupon || item.couponExcluded || !promoStackable)
                 );
-                const showCoverageBadge = Boolean(appliedCoupon && (targetedCoupon || item.couponExcluded));
 
                 return (
                   <div
@@ -400,11 +497,18 @@ export function QuoteCartDrawer({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
                       <div className="flex flex-wrap items-center gap-2 mt-0.5">
                         <p className="text-[11px] font-mono text-neutral-500">SKU: {item.id}</p>
                         {hasPrice ? (
-                          <span className="text-xs font-bold text-primary-accent">
-                            {formatSAR(lineTotal, lang)}
+                          <span className="inline-flex items-baseline gap-1.5 text-xs font-bold text-primary-accent">
+                            <span className={originalLineTotal > 0 ? 'text-emerald-700' : ''}>
+                              {formatSAR(lineTotal, lang)}
+                            </span>
+                            {originalLineTotal > 0 && (
+                              <span className="text-[10px] font-normal text-neutral-400 line-through">
+                                {formatSAR(originalLineTotal, lang)}
+                              </span>
+                            )}
                             {item.quantity > 1 && (
-                              <span className="text-[10px] font-normal text-neutral-500 ms-1">
-                                ({formatSAR(item.unitPrice as number, lang)})
+                              <span className="text-[10px] font-normal text-neutral-500">
+                                ({formatSAR(effectiveUnitPrice as number, lang)})
                               </span>
                             )}
                           </span>
@@ -413,6 +517,12 @@ export function QuoteCartDrawer({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
                             {t.onQuote}
                           </span>
                         ) : null}
+                        {promoBadge && (
+                          <span className="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-orange-100 text-[#c94e08]">
+                            <Flame className="w-3 h-3" />
+                            {promoBadge}
+                          </span>
+                        )}
                         {showCoverageBadge && (
                           <span
                             className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${
@@ -423,7 +533,9 @@ export function QuoteCartDrawer({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
                           >
                             {itemCovered
                               ? (lang === 'en' ? 'Coupon applies' : 'يشمله الخصم')
-                              : (lang === 'en' ? 'Not covered' : 'خارج الكوبون')}
+                              : !promoStackable
+                                ? (lang === 'en' ? 'Offer only' : 'عرض مباشر فقط')
+                                : (lang === 'en' ? 'Not covered' : 'خارج الكوبون')}
                           </span>
                         )}
                       </div>
@@ -588,6 +700,12 @@ export function QuoteCartDrawer({ lang = 'ar' }: { lang?: 'ar' | 'en' }) {
                   <span>{t.subtotal}</span>
                   <span className="font-semibold text-primary-dark">{formatSAR(pricedSubtotal, lang)}</span>
                 </div>
+                {promoTotalSavings > 0 && (
+                  <div className="flex items-center justify-between text-[#c94e08] font-semibold">
+                    <span>{lang === 'en' ? 'Direct offer savings' : 'توفير العروض المباشرة'}</span>
+                    <span>-{formatSAR(promoTotalSavings, lang)}</span>
+                  </div>
+                )}
                 {couponCalc.discount > 0 && appliedCoupon && (
                   <div className="flex items-center justify-between text-emerald-700 font-semibold">
                     <span>

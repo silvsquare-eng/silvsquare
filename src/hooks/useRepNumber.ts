@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { SITE_CONFIG, getRepNumber, normalizeSaudiPhone } from '@/config/site';
+import { ensureLiveOverridesLoaded } from '@/stores/liveOverrides';
 
 /**
  * Returns the active sales rep WhatsApp number, keeping SSR hydration safe
- * while immediately syncing with URL/localStorage and Layout rep updates on the client.
+ * while immediately syncing with URL/localStorage, Layout rep updates, and live D1 reps.
  */
 export function useRepNumber(): string {
   const [phoneNumber, setPhoneNumber] = useState<string>(() =>
@@ -15,6 +16,7 @@ export function useRepNumber(): string {
       setPhoneNumber(getRepNumber());
     };
 
+    ensureLiveOverridesLoaded();
     syncRepNumber();
     window.addEventListener('sales-rep-updated', syncRepNumber);
     window.addEventListener('storage', syncRepNumber);

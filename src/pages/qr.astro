@@ -476,49 +476,112 @@ const siteOrigin = Astro.site ? Astro.site.origin : 'https://catalog.silvsquare.
         });
       }
 
-      if (!repId) return;
-
-      var lower = repId.toLowerCase();
-      var normalizedInput = normalizePhone(repId);
-      var cards = document.querySelectorAll('#sales-grid .contact-card');
-      var matched = null;
-
-      for (var i = 0; i < salesTeam.length; i++) {
-        if (salesTeam[i].id.toLowerCase() === lower) {
-          matched = salesTeam[i];
-          break;
+      function applyRepFilter(teamList) {
+        var grid = document.getElementById('sales-grid');
+        if (grid && Array.isArray(teamList)) {
+          grid.innerHTML = '';
+          teamList.forEach(function (rep) {
+            var card = document.createElement('div');
+            card.className = 'contact-card';
+            card.setAttribute('data-rep-id', rep.id);
+            var safeName = rep.name || 'فريق المبيعات';
+            var initial = safeName.trim().charAt(0) || 'م';
+            card.innerHTML =
+              '<div class="card-header">' +
+                '<div class="avatar"></div>' +
+                '<div class="user-info"><h3></h3><p>مستشار المبيعات</p></div>' +
+              '</div>' +
+              '<div class="btn-group">' +
+                '<a class="btn btn-whatsapp" target="_blank" rel="noopener noreferrer">واتساب</a>' +
+                '<a class="btn btn-call">اتصال</a>' +
+              '</div>';
+            card.querySelector('.avatar').textContent = initial;
+            card.querySelector('h3').textContent = safeName;
+            card.querySelector('.btn-whatsapp').href = 'https://wa.me/' + encodeURIComponent(rep.phone);
+            card.querySelector('.btn-call').href = 'tel:+' + encodeURIComponent(rep.phone);
+            grid.appendChild(card);
+          });
         }
-      }
 
-      if (!matched && normalizedInput.length >= 9) {
-        for (var j = 0; j < salesTeam.length; j++) {
-          var repPhone = normalizePhone(salesTeam[j].phone);
-          if (repPhone === normalizedInput || repPhone.slice(-normalizedInput.length) === normalizedInput) {
-            matched = salesTeam[j];
+        if (!repId) return;
+
+        var lower = repId.toLowerCase();
+        var normalizedInput = normalizePhone(repId);
+        var cards = document.querySelectorAll('#sales-grid .contact-card');
+        var matched = null;
+
+        for (var i = 0; i < teamList.length; i++) {
+          if (teamList[i].id.toLowerCase() === lower) {
+            matched = teamList[i];
             break;
           }
         }
+
+        if (!matched && normalizedInput.length >= 9) {
+          for (var j = 0; j < teamList.length; j++) {
+            var repPhone = normalizePhone(teamList[j].phone);
+            if (repPhone === normalizedInput || repPhone.slice(-normalizedInput.length) === normalizedInput) {
+              matched = teamList[j];
+              break;
+            }
+          }
+        }
+
+        if (matched) {
+          var matchedLower = matched.id.toLowerCase();
+          cards.forEach(function (card) {
+            var id = (card.getAttribute('data-rep-id') || '').toLowerCase();
+            if (id !== matchedLower) card.style.display = 'none';
+          });
+          var stickySales = document.getElementById('sticky-sales-btn');
+          if (stickySales) stickySales.href = 'https://wa.me/' + matched.phone;
+
+          try {
+            localStorage.setItem('sales_rep', matched.id);
+          } catch (e) {}
+
+          var encodedRep = encodeURIComponent(matched.id);
+          var catBtn = document.getElementById('catalog-link-btn');
+          if (catBtn) catBtn.href = '/catalog?rep=' + encodedRep;
+          var webBtn = document.getElementById('website-link-btn');
+          if (webBtn) webBtn.href = '/?rep=' + encodedRep;
+        }
       }
 
-      if (matched) {
-        var matchedLower = matched.id.toLowerCase();
-        cards.forEach(function (card) {
-          var id = (card.getAttribute('data-rep-id') || '').toLowerCase();
-          if (id !== matchedLower) card.style.display = 'none';
-        });
-        var stickySales = document.getElementById('sticky-sales-btn');
-        if (stickySales) stickySales.href = 'https://wa.me/' + matched.phone;
+      applyRepFilter(salesTeam);
 
-        try {
-          localStorage.setItem('sales_rep', matched.id);
-        } catch (e) {}
+      // Sync live D1 reps so added/updated/deactivated reps reflect immediately on /qr/
+      fetch('/api/overrides')
+        .then(function (res) { return res.ok ? res.json() : null; })
+        .then(function (data) {
+          if (!data || !data.ok || !data.reps || typeof data.reps !== 'object') return;
+          var liveReps = data.reps;
+          if (Object.keys(liveReps).length === 0) return;
 
-        var encodedRep = encodeURIComponent(matched.id);
-        var catBtn = document.getElementById('catalog-link-btn');
-        if (catBtn) catBtn.href = '/catalog?rep=' + encodedRep;
-        var webBtn = document.getElementById('website-link-btn');
-        if (webBtn) webBtn.href = '/?rep=' + encodedRep;
-      }
+          var mergedMap = {};
+          salesTeam.forEach(function (r) {
+            mergedMap[r.id.toLowerCase()] = { id: r.id, name: r.name, phone: r.phone };
+          });
+
+          Object.keys(liveReps).forEach(function (slug) {
+            var entry = liveReps[slug];
+            var key = slug.toLowerCase();
+            if (key === 'bumohamed') return;
+            if (entry && entry.active === false) {
+              delete mergedMap[key];
+            } else if (entry && entry.phone) {
+              mergedMap[key] = {
+                id: slug,
+                name: entry.name || 'فريق المبيعات',
+                phone: normalizePhone(entry.phone),
+              };
+            }
+          });
+
+          var nextTeam = Object.keys(mergedMap).map(function (k) { return mergedMap[k]; });
+          applyRepFilter(nextTeam);
+        })
+        .catch(function () {});
     })();
   </script>
 </body>

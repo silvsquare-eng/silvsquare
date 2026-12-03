@@ -1,6 +1,8 @@
 import { atom } from 'nanostores';
 import { useStore } from '@nanostores/react';
 import { useEffect } from 'react';
+import type { ActivePromotion } from '@/utils/pricing';
+import { setLiveRepsOverrides, type LiveRepOverride } from '@/config/site';
 
 export interface ProductOverride {
   p?: number | null; // base_price
@@ -33,6 +35,8 @@ export interface LiveOverridesState {
   source: 'none' | 'static' | 'd1' | 'fallback';
   products: Record<string, ProductOverride>;
   moved: MovedProductSummary[];
+  promotions: ActivePromotion[];
+  reps: Record<string, LiveRepOverride>;
   settings: Record<string, string>;
 }
 
@@ -41,6 +45,8 @@ export const liveOverridesStore = atom<LiveOverridesState>({
   source: 'none',
   products: {},
   moved: [],
+  promotions: [],
+  reps: {},
   settings: {},
 });
 
@@ -58,16 +64,24 @@ export function ensureLiveOverridesLoaded(): void {
         source?: 'static' | 'd1' | 'fallback';
         products?: Record<string, ProductOverride>;
         moved?: MovedProductSummary[];
+        promotions?: ActivePromotion[];
+        reps?: Record<string, LiveRepOverride>;
         settings?: Record<string, string>;
       };
       if (data?.ok) {
+        const reps = data.reps && typeof data.reps === 'object' ? data.reps : {};
         liveOverridesStore.set({
           loaded: true,
           source: data.source || 'static',
           products: data.products || {},
           moved: Array.isArray(data.moved) ? data.moved : [],
+          promotions: Array.isArray(data.promotions) ? data.promotions : [],
+          reps,
           settings: data.settings || {},
         });
+        if (Object.keys(reps).length > 0) {
+          setLiveRepsOverrides(reps);
+        }
       }
     } catch {
       // Keep static data gracefully offline or during local astro dev

@@ -111,7 +111,7 @@ export function ProductDrawer({
         }
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'تعذّر رفع الصورة إلى R2.');
+      setError(err instanceof Error ? err.message : 'تعذّر رفع الصورة.');
     } finally {
       setUploadingImage(false);
       if (mainFileRef.current) mainFileRef.current.value = '';
@@ -197,7 +197,7 @@ export function ProductDrawer({
         onClose={onClose}
         widthClass="max-w-[560px]"
         title={isNew ? 'إضافة منتج جديد' : product.name}
-        subtitle={isNew ? 'يُحفظ مباشرة في قاعدة البيانات D1' : `SKU: ${product.id}`}
+        subtitle={isNew ? 'يُحفظ مباشرة في قاعدة البيانات' : `كود المنتج: ${product.id}`}
         footer={
           <>
             <div>
@@ -246,7 +246,7 @@ export function ProductDrawer({
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-bold text-[#0A2540] flex items-center gap-1.5">
                 <ImageIcon className="w-4 h-4 text-[#E86011]" />
-                صور المنتج (R2)
+                صور المنتج
               </span>
               {!isNew && (
                 <a
@@ -316,7 +316,7 @@ export function ProductDrawer({
                     className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#E3E8EE] bg-white hover:bg-[#F7F9FC] text-[#0A2540] text-[11px] font-semibold"
                   >
                     <ImageIcon className="w-3 h-3 text-[#E86011]" />
-                    اختيار من R2
+                    اختيار من المكتبة
                   </button>
                   {mainImage && (
                     <button
@@ -354,7 +354,7 @@ export function ProductDrawer({
                     onClick={() => setPickerTarget('extra')}
                     className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#E86011] hover:underline"
                   >
-                    من استوديو R2
+                    من مكتبة الصور
                   </button>
                 </div>
               </div>
@@ -511,11 +511,11 @@ export function ProductDrawer({
         </form>
       </StripeDrawer>
 
-      {/* Nested R2 Media Picker Drawer */}
+      {/* Nested Media Picker Drawer */}
       <MediaPickerDrawer
         open={pickerTarget !== null}
         onClose={() => setPickerTarget(null)}
-        title={pickerTarget === 'main' ? 'اختيار الصورة الرئيسية من R2' : 'إضافة صورة للمعرض من R2'}
+        title={pickerTarget === 'main' ? 'اختيار الصورة الرئيسية من المكتبة' : 'إضافة صورة للمعرض من المكتبة'}
         onSelect={(selectedUrl) => {
           if (pickerTarget === 'main') {
             if (mainImage && mainImage !== selectedUrl) {

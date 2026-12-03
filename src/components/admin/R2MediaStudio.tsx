@@ -90,7 +90,7 @@ export function R2MediaStudio({
       setItems(res.items || []);
       if (res.legacyStudioUrl) setLegacyUrl(res.legacyStudioUrl);
     } catch (err) {
-      onToast('error', err instanceof Error ? err.message : 'تعذّر تحميل صور R2.');
+      onToast('error', err instanceof Error ? err.message : 'تعذّر تحميل مكتبة الصور.');
     } finally {
       setLoading(false);
     }
@@ -129,7 +129,7 @@ export function R2MediaStudio({
     try {
       const targetFolder = prefix ? prefix.replace(/\/+$/, '') : uploadFolder;
       const uploaded = await uploadFilesToR2(fileList, targetFolder);
-      onToast('success', `تم رفع ${uploaded.length} صورة بنجاح إلى R2.`);
+      onToast('success', `تم رفع ${uploaded.length} صورة بنجاح إلى مكتبة الصور.`);
       await loadMedia();
     } catch (err) {
       onToast('error', err instanceof Error ? err.message : 'فشل رفع الصور.');
@@ -144,7 +144,7 @@ export function R2MediaStudio({
       await adminFetch(`/api/admin/media?key=${encodeURIComponent(key)}`, { method: 'DELETE' });
       setItems((prev) => prev.filter((item) => item.key !== key));
       setConfirmDeleteKey('');
-      onToast('success', 'تم حذف الصورة من R2.');
+      onToast('success', 'تم حذف الصورة من مكتبة الصور.');
     } catch (err) {
       onToast('error', err instanceof Error ? err.message : 'تعذّر حذف الصورة.');
     }
@@ -193,8 +193,8 @@ export function R2MediaStudio({
   return (
     <div className="space-y-5">
       <StripePageHeader
-        title="استوديو الصور (R2)"
-        subtitle="ارفع صور المنتجات وأدِر مكتبة R2 واربطها بالمنتجات بضغطة واحدة — مع إبقاء الاستوديو القديم متاحاً بالكامل."
+        title="مكتبة الصور"
+        subtitle="ارفع صور المنتجات وأدِر مكتبة الصور واربطها بالمنتجات بضغطة واحدة."
         secondaryActions={
           <a
             href={legacyUrl}
@@ -203,7 +203,7 @@ export function R2MediaStudio({
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#E3E8EE] bg-white hover:bg-[#F7F9FC] text-xs font-semibold text-[#475569]"
           >
             <ExternalLink className="w-3.5 h-3.5" />
-            فتح استوديو R2 القديم
+            المكتبة الخارجية
           </a>
         }
         primaryAction={
@@ -225,25 +225,23 @@ export function R2MediaStudio({
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0A2540] hover:bg-[#1A365D] disabled:opacity-50 text-white text-xs font-semibold transition-colors"
             >
               {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
-              رفع صور إلى R2
+              رفع صور جديدة
             </button>
           </>
         }
       />
 
-      {/* R2 Not Bound Setup Card */}
+      {/* Storage Not Bound Setup Card */}
       {!loading && !r2Bound && (
         <div className="rounded-xl bg-[#FFFBEB] border border-[#FDE68A] p-5 space-y-3">
           <div className="flex items-start justify-between gap-3 flex-wrap">
             <div className="space-y-1">
               <p className="text-sm font-bold text-[#92400E] flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4" />
-                اربط مخزن R2 بمشروع Pages لتفعيل الرفع والاستعراض من داخل اللوحة
+                مخزن الصور غير مربوط حالياً
               </p>
               <p className="text-xs text-[#92400E]/90 leading-relaxed">
-                في لوحة Cloudflare: <strong>Workers &amp; Pages &gt; silvsquare &gt; Settings &gt; Bindings &gt; Add &gt; R2 bucket</strong> —
-                سمّ المتغير <code className="font-mono font-bold bg-white/80 px-1 rounded">R2</code> واختر نفس الباكت اللي يشتغل عليه{' '}
-                <code className="font-mono bg-white/80 px-1 rounded">r2-studio</code> ثم سوّ Retry deployment.
+                اربط مخزن الصور في إعدادات الاستضافة ليتم تفعيل الرفع والاستعراض من داخل اللوحة مباشرة.
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -254,7 +252,7 @@ export function R2MediaStudio({
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white border border-[#FDE68A] text-[#92400E] text-xs font-semibold hover:bg-[#FEF3C7]"
               >
                 <ExternalLink className="w-3.5 h-3.5" />
-                استوديو R2 القديم
+                المكتبة الخارجية
               </a>
               <button
                 type="button"
@@ -290,7 +288,7 @@ export function R2MediaStudio({
           tone="warning"
         />
         <StripeMetricCard
-          label="حالة مخزن R2"
+          label="حالة مكتبة الصور"
           value={r2Bound ? 'متصل' : 'غير مربوط'}
           hint={prefix ? `المجلد: ${prefix}` : 'الجذر الرئيسي'}
           tone={r2Bound ? 'success' : 'danger'}
@@ -323,7 +321,7 @@ export function R2MediaStudio({
               <Upload className="w-5 h-5" />
             </div>
             <div>
-              <p className="text-xs font-bold text-[#0A2540]">اسحب الصور وأفلتها هنا للرفع المباشر إلى R2</p>
+              <p className="text-xs font-bold text-[#0A2540]">اسحب الصور وأفلتها هنا للرفع المباشر</p>
               <p className="text-[11px] text-[#596780]">JPG، PNG، WebP، AVIF — حتى 12 ميجا للصورة، وتُحفظ بكاش سريع سنة كاملة.</p>
             </div>
           </div>
@@ -411,7 +409,7 @@ export function R2MediaStudio({
           {loading ? (
             <div className="py-12 text-center text-xs text-[#596780]">
               <Loader2 className="w-5 h-5 animate-spin mx-auto mb-2" />
-              جاري تحميل صور R2...
+              جاري تحميل الصور...
             </div>
           ) : items.length === 0 ? (
             <div className="py-12 text-center space-y-2">
@@ -490,7 +488,7 @@ export function R2MediaStudio({
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteKey(item.key)}
-                          title="حذف من R2"
+                          title="حذف الصورة"
                           className="p-1.5 rounded-md border border-[#E3E8EE] text-[#64748B] hover:text-[#DC2626] hover:border-[#FECACA]"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -597,7 +595,7 @@ export function MediaPickerDrawer({
   open,
   onClose,
   onSelect,
-  title = 'اختيار صورة من استوديو R2',
+  title = 'اختيار صورة من مكتبة الصور',
 }: {
   open: boolean;
   onClose: () => void;
@@ -627,7 +625,7 @@ export function MediaPickerDrawer({
       setFolders(res.folders || []);
       setItems(res.items || []);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'تعذّر تحميل صور R2.');
+      setError(err instanceof Error ? err.message : 'تعذّر تحميل مكتبة الصور.');
     } finally {
       setLoading(false);
     }
@@ -663,7 +661,7 @@ export function MediaPickerDrawer({
       onClose={onClose}
       widthClass="max-w-[560px]"
       title={title}
-      subtitle="اختر صورة موجودة في R2 أو ارفع صورة جديدة مباشرة"
+      subtitle="اختر صورة موجودة في المكتبة أو ارفع صورة جديدة مباشرة"
     >
       <div className="space-y-4">
         {error && (
@@ -674,15 +672,15 @@ export function MediaPickerDrawer({
 
         {!loading && !r2Bound ? (
           <div className="p-4 rounded-xl bg-[#FFFBEB] border border-[#FDE68A] text-xs text-[#92400E] space-y-2">
-            <p className="font-bold">مخزن R2 غير مربوط بمشروع Pages بعد.</p>
-            <p>اربطه في Cloudflare Pages &gt; Settings &gt; Bindings &gt; Add R2 bucket باسم المتغير R2.</p>
+            <p className="font-bold">مخزن الصور غير مربوط حالياً.</p>
+            <p>اربط مخزن الصور في إعدادات الاستضافة لتفعيل اختيار ورفع الصور مباشرة.</p>
             <a
               href="https://r2.silvsquare.com/"
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 font-bold underline"
             >
-              فتح استوديو R2 القديم <ExternalLink className="w-3 h-3" />
+              فتح المكتبة الخارجية <ExternalLink className="w-3 h-3" />
             </a>
           </div>
         ) : (
@@ -694,7 +692,7 @@ export function MediaPickerDrawer({
                   type="search"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="بحث في صور R2..."
+                  placeholder="بحث في مكتبة الصور..."
                   className="w-full rounded-lg border border-[#E3E8EE] bg-white pr-8 pl-3 py-2 text-xs focus:outline-none focus:border-[#0A2540]"
                 />
               </div>
