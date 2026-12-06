@@ -13,7 +13,6 @@ const ALLOWED_MIME = new Set([
   'image/webp',
   'image/gif',
   'image/avif',
-  'image/svg+xml',
 ]);
 
 export async function onRequestGet(context: PagesContext<R2Env>): Promise<Response> {

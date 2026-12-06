@@ -117,7 +117,7 @@ export function sanitizeUploadFilename(name: string): string {
   const trimmed = (name || 'image.jpg').trim();
   const dotIdx = trimmed.lastIndexOf('.');
   const rawExt = dotIdx > 0 ? trimmed.slice(dotIdx + 1).toLowerCase().replace(/[^a-z0-9]/g, '') : 'jpg';
-  const ext = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'avif', 'svg'].includes(rawExt) ? rawExt : 'jpg';
+  const ext = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'avif'].includes(rawExt) ? rawExt : 'jpg';
   const stem = (dotIdx > 0 ? trimmed.slice(0, dotIdx) : trimmed)
     .replace(/[^\w\u0600-\u06FF-]+/g, '_')
     .replace(/_+/g, '_')

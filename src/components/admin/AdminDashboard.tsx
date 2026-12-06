@@ -158,7 +158,7 @@ export function AdminDashboard() {
       const e = err as Error & { status?: number; code?: string };
       if (e.status === 401) {
         setAuthRequired(true);
-      } else if (e.code === 'ACCESS_SESSION_REQUIRED') {
+      } else if (e.code === 'ACCESS_SESSION_REQUIRED' || e.code === 'AUTH_NOT_CONFIGURED') {
         setAccessSyncError(e.message);
       } else {
         showToast('error', e.message || 'تعذّر الاتصال بخادم الإدارة.');

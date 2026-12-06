@@ -51,13 +51,37 @@ function triggerDeployHook_(deployHook) {
   }
 }
 
-// 1. استقبال المنتج وكتابته في الشيت + تحديث D1 والموقع تلقائياً
+// 1. استقبال المنتج وكتابته في الشيت + تحديث D1 والموقع تلقائياً (محمي بـ SYNC_WEBHOOK_SECRET)
 function doPost(e) {
   try {
-    var sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
-    var rowData = JSON.parse(e.postData.contents);
+    var cfg = getConfig_();
+    if (!cfg.syncSecret) {
+      return ContentService.createTextOutput(JSON.stringify({
+        status: "error",
+        error: "SECRET_NOT_CONFIGURED",
+        message: "أضف SYNC_WEBHOOK_SECRET في Project Settings > Script Properties لتفعيل doPost بأمان.",
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
 
-    if (Array.isArray(rowData)) {
+    var parsed = JSON.parse((e && e.postData && e.postData.contents) || "null");
+    var providedSecret = String(
+      (e && e.parameter && e.parameter.secret) ||
+      (parsed && !Array.isArray(parsed) && parsed.secret) ||
+      ""
+    ).trim();
+
+    if (!providedSecret || providedSecret !== cfg.syncSecret) {
+      return ContentService.createTextOutput(JSON.stringify({
+        status: "error",
+        error: "UNAUTHORIZED",
+        message: "المفتاح السري غير صحيح.",
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    var rowData = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.row) ? parsed.row : null);
+    var sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+
+    if (Array.isArray(rowData) && rowData.length > 0) {
       var prodId = rowData[0];
       var data = sheet.getDataRange().getValues();
       var foundRow = -1;
@@ -75,8 +99,7 @@ function doPost(e) {
         sheet.appendRow(rowData);
       }
 
-      var cfg = getConfig_();
-      var d1Result = cfg.syncSecret ? syncD1Now_(cfg.syncSecret) : { ok: false };
+      var d1Result = syncD1Now_(cfg.syncSecret);
       var deployed = triggerDeployHook_(cfg.deployHook);
 
       return ContentService.createTextOutput(JSON.stringify({
@@ -86,6 +109,12 @@ function doPost(e) {
         deployed: deployed,
       })).setMimeType(ContentService.MimeType.JSON);
     }
+
+    return ContentService.createTextOutput(JSON.stringify({
+      status: "error",
+      error: "INVALID_PAYLOAD",
+      message: "تنسيق البيانات غير صالح.",
+    })).setMimeType(ContentService.MimeType.JSON);
   } catch (err) {
     return ContentService.createTextOutput(JSON.stringify({ status: "error", message: err.toString() }))
       .setMimeType(ContentService.MimeType.JSON);

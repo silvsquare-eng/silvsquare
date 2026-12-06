@@ -1,11 +1,12 @@
-import { ensureD1Schema, getCfAccessInfo, getDb, jsonResponse, type PagesContext } from '../../_lib/d1';
+import { ensureD1Schema, getDb, jsonResponse, type PagesContext } from '../../_lib/d1';
+import { verifyCloudflareAccessJwt } from '../../_lib/accessAuth';
 
 export async function onRequestGet(context: PagesContext): Promise<Response> {
   const { env, request } = context;
   const db = getDb(env);
-  const accessInfo = getCfAccessInfo(request);
-  const accessEmail = accessInfo.email;
-  const protectedByAccess = accessInfo.protectedByAccess;
+  const accessCheck = await verifyCloudflareAccessJwt(request, env);
+  const accessEmail = accessCheck.ok ? accessCheck.email : null;
+  const protectedByAccess = accessCheck.ok;
   const hasAdminSecret = Boolean((env.ADMIN_API_SECRET || '').trim());
 
   if (!db) {

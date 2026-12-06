@@ -19,14 +19,18 @@
 
 ---
 
-## 2) قفل `/admin/` و `/api/admin/` بـ Cloudflare Zero Trust Access (مهم جداً)
+## 2) قفل `/admin/` و `/api/admin/` بـ Cloudflare Zero Trust Access (إلزامي مع التحقق التشفيري من JWT)
 
 1. في حساب **`silvsquare`**: **Zero Trust** > **Access controls** > **Applications** > **Create new application**.
 2. اختر **Self-hosted and private** ثم أضف الـ Hostnames التالية في نفس التطبيق:
    - Subdomain: `catalog` | Domain: `silvsquare.com` | Path: `admin`
    - Subdomain: `catalog` | Domain: `silvsquare.com` | Path: `api/admin`
 3. أضف سياسة **Allow** > Selector: **Emails** > حط إيميلات الإدارة المصرح لها فقط (مع **One-time PIN**).
-4. *(حماية إضافية اختيارية)*: تقدر تضيف متغير بيئة سري في Cloudflare Pages اسمه `ADMIN_API_SECRET` لو بغيت مفتاح دخول إضافي خارج Access.
+4. **انسخ الـ Application Audience (AUD) Tag** من صفحة التطبيق في Zero Trust، ثم أضف المتغيرات التالية في **Cloudflare Pages** (`silvsquare` > **Settings** > **Variables and secrets**):
+   - **`CF_ACCESS_TEAM_DOMAIN`**: نطاق فريقك في Zero Trust (مثل `https://<team-name>.cloudflareaccess.com`).
+   - **`CF_ACCESS_AUD`**: قيمة Application Audience (AUD) Tag (يقبل أكثر من AUD مفصولة بفاصلة عند الحاجة).
+   - **`ADMIN_API_SECRET`** *(اختياري — حماية احتياطية / وصول API)*: مفتاح سري قوي يُرسل عبر ترويسة `X-Admin-Key`.
+   - ⚠️ **سياسة الإغلاق الآمن (Fail-Closed):** في الإنتاج، يرفض `/api/admin/*` جميع الطلبات تلقائياً (حتى عبر `*.pages.dev`) ما لم يتم ضبط (`CF_ACCESS_TEAM_DOMAIN` + `CF_ACCESS_AUD`) أو `ADMIN_API_SECRET` والتحقق التشفيري منها.
 
 ---
 

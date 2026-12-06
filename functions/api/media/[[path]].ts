@@ -44,6 +44,12 @@ export async function onRequestGet(context: PagesContext<R2Env>): Promise<Respon
   headers.set('ETag', obj.etag);
   headers.set('Cache-Control', 'public, max-age=31536000, immutable');
   headers.set('Access-Control-Allow-Origin', '*');
+  headers.set('X-Content-Type-Options', 'nosniff');
+  headers.set('Content-Security-Policy', "default-src 'none'; sandbox");
+  const resolvedType = (headers.get('Content-Type') || '').toLowerCase();
+  if (resolvedType.includes('svg') || cleanKey.toLowerCase().endsWith('.svg')) {
+    headers.set('Content-Disposition', 'attachment');
+  }
 
   return new Response(obj.body, { status: 200, headers });
 }

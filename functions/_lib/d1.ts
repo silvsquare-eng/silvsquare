@@ -16,6 +16,8 @@ export interface AdminEnv {
   'silvsquare-db'?: D1Database;
   COUPONS_CSV_URL?: string;
   ADMIN_API_SECRET?: string;
+  CF_ACCESS_TEAM_DOMAIN?: string;
+  CF_ACCESS_AUD?: string;
   SYNC_WEBHOOK_SECRET?: string;
   CATALOG_CSV_URL?: string;
   CATALOG_2_CSV_URL?: string;
