@@ -4,6 +4,7 @@ import { Footer } from '@/components/Footer';
 import { WhatsAppFAB } from '@/components/WhatsAppFAB';
 import { ContactModal } from '@/components/ContactModal';
 import { QuoteCartDrawer } from '@/components/QuoteCartDrawer';
+import AnalyticsHead from '@/components/AnalyticsHead.astro';
 import { SITE_CONFIG } from '@/config/site';
 import '@/index.css';
 
@@ -89,6 +90,7 @@ const orgSchema = {
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <AnalyticsHead />
     <title>{title}</title>
     <meta name="description" content={description} />
 
@@ -270,6 +272,14 @@ const orgSchema = {
     </script>
   </head>
   <body>
+    <noscript>
+      <iframe
+        src="https://www.googletagmanager.com/ns.html?id=GTM-NQJR27D"
+        height="0"
+        width="0"
+        style="display:none;visibility:hidden"
+      ></iframe>
+    </noscript>
     <div class="min-h-[100dvh]" dir={dir}>
       <Header currentPath={currentPath} lang={lang} client:load />
       <main>

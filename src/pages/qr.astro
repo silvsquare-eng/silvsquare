@@ -1,5 +1,6 @@
 ---
 import { SITE_CONFIG, normalizeSaudiPhone } from '@/config/site';
+import AnalyticsHead from '@/components/AnalyticsHead.astro';
 
 const repsFromSettings = SITE_CONFIG.reps || {};
 const managementKey = 'bumohamed';
@@ -30,6 +31,7 @@ const siteOrigin = Astro.site ? Astro.site.origin : 'https://catalog.silvsquare.
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <AnalyticsHead />
   <title>شركة المربع الفضي للتعبئة والتغليف | تواصل سريع</title>
   <meta name="description" content="صفحة تواصل سريعة لشركة المربع الفضي للتعبئة والتغليف وفريق المبيعات والإدارة." />
   <link rel="canonical" href={`${siteOrigin}/qr/`} />
@@ -345,6 +347,14 @@ const siteOrigin = Astro.site ? Astro.site.origin : 'https://catalog.silvsquare.
 </head>
 
 <body>
+  <noscript>
+    <iframe
+      src="https://www.googletagmanager.com/ns.html?id=GTM-NQJR27D"
+      height="0"
+      width="0"
+      style="display:none;visibility:hidden"
+    ></iframe>
+  </noscript>
   <main class="container">
     <section class="header-card">
       <div class="logo-container">

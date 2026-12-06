@@ -1,0 +1,97 @@
+---
+interface Props {
+  ga4Id?: string;
+  gtmId?: string;
+}
+
+const ga4Id = (Astro.props.ga4Id || import.meta.env.PUBLIC_GA4_ID || 'G-V74YMN9GL1').trim();
+const gtmId = (Astro.props.gtmId || import.meta.env.PUBLIC_GTM_ID || 'GTM-NQJR27D').trim();
+---
+
+{ga4Id && (
+  <>
+    <script async src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(ga4Id)}`}></script>
+    <script is:inline define:vars={{ ga4Id }}>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){window.dataLayer.push(arguments);}
+      window.gtag = window.gtag || gtag;
+      gtag('js', new Date());
+      gtag('config', ga4Id, {
+        send_page_view: true,
+        anonymize_ip: true,
+      });
+    </script>
+  </>
+)}
+
+{gtmId && (
+  <script is:inline define:vars={{ gtmId }}>
+    (function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+    new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+    j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+    'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+    })(window,document,'script','dataLayer',gtmId);
+  </script>
+)}
+
+<script is:inline>
+  (function () {
+    window.dataLayer = window.dataLayer || [];
+    window.ssTrackEvent = function (eventName, params) {
+      try {
+        var payload = Object.assign({}, params || {});
+        if (typeof window.gtag === 'function') {
+          window.gtag('event', eventName, payload);
+        }
+        window.dataLayer.push(Object.assign({ event: eventName }, payload));
+      } catch (e) {}
+    };
+
+    // Track WhatsApp & phone call lead clicks across the entire storefront & QR page
+    document.addEventListener(
+      'click',
+      function (ev) {
+        try {
+          var target = ev.target;
+          if (!target || typeof target.closest !== 'function') return;
+          var link = target.closest('a[href]');
+          if (!link) return;
+          var href = link.getAttribute('href') || '';
+          var isWa = href.indexOf('wa.me/') !== -1 || href.indexOf('api.whatsapp.com/send') !== -1;
+          var isTel = href.indexOf('tel:') === 0;
+          if (!isWa && !isTel) return;
+
+          var rep = '';
+          try {
+            rep = localStorage.getItem('sales_rep') || '';
+          } catch (e) {}
+
+          var phoneMatch = href.match(/(?:wa\.me\/|phone=|tel:\+?)([0-9]+)/);
+          var destinationPhone = phoneMatch ? phoneMatch[1] : '';
+          var linkText = (link.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+
+          if (isWa) {
+            var waParams = {
+              method: 'whatsapp',
+              destination_phone: destinationPhone,
+              sales_rep: rep || 'default',
+              page_path: window.location.pathname,
+              link_text: linkText,
+            };
+            window.ssTrackEvent('whatsapp_click', waParams);
+            window.ssTrackEvent('generate_lead', waParams);
+          } else if (isTel) {
+            window.ssTrackEvent('phone_call_click', {
+              method: 'phone',
+              destination_phone: destinationPhone,
+              sales_rep: rep || 'default',
+              page_path: window.location.pathname,
+              link_text: linkText,
+            });
+          }
+        } catch (e) {}
+      },
+      { capture: true, passive: true }
+    );
+  })();
+</script>

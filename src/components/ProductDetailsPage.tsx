@@ -21,6 +21,7 @@ import { SITE_CONFIG, getCatalog2Label } from "@/config/site";
 import { useRepNumber } from "@/hooks/useRepNumber";
 import { SITE_URL } from "@/utils/seo";
 import { addToQuoteCart, openQuoteDrawer, useQuoteCart, type PrintType } from "@/stores/quoteCart";
+import { trackViewItem } from "@/utils/analytics";
 import { useLiveOverrides } from "@/stores/liveOverrides";
 import {
   calculateCouponDiscount,
@@ -90,6 +91,17 @@ export function ProductDetailsPage({
     useEffect(() => {
       hydrateQuoteCart();
     }, [hydrateQuoteCart]);
+
+    useEffect(() => {
+      const parsedBase = parsePrice(product.base_price);
+      trackViewItem({
+        id: product.id,
+        name: lang === "en" ? product.name_en || product.name : product.name,
+        category: lang === "en" ? product.category_en || product.category : product.category,
+        price: parsedBase ?? undefined,
+        lang,
+      });
+    }, [product.id, product.name, product.name_en, product.category, product.category_en, product.base_price, lang]);
 
     const handleOptionChange = (key: string, value: string) => {
       setSelectedOptions((prev) => {

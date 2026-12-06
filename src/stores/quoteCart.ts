@@ -1,6 +1,7 @@
 import { atom } from 'nanostores';
 import { useStore } from '@nanostores/react';
 import type { AppliedCoupon } from '@/utils/pricing';
+import { trackAddToCart, trackApplyCoupon } from '@/utils/analytics';
 
 export type PrintType = 'plain' | 'custom_logo';
 
@@ -135,6 +136,7 @@ export async function applyCouponCode(rawCode: string): Promise<ApplyCouponResul
     if (data.valid && data.coupon) {
       appliedCouponStore.set(data.coupon);
       persistCoupon(data.coupon);
+      trackApplyCoupon(data.coupon.code, data.coupon.type, data.coupon.value);
       return { ok: true, coupon: data.coupon };
     }
 
@@ -239,6 +241,15 @@ export function addToQuoteCart(item: Omit<QuoteCartItem, 'key'>) {
 
   quoteCartItems.set(next);
   persistItems(next);
+  trackAddToCart({
+    id: normalizedItem.id,
+    name: normalizedItem.name,
+    category: normalizedItem.category,
+    price: normalizedItem.unitPrice,
+    quantity: normalizedItem.quantity,
+    printType: normalizedItem.printType,
+    optionsSummary: normalizedItem.optionsSummary,
+  });
 }
 
 export function updateQuoteItemQty(key: string, quantity: number) {
