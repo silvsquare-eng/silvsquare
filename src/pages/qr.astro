@@ -22,7 +22,7 @@ const salesTeam = Object.entries(repsFromSettings)
 const managementPhone = normalizeSaudiPhone(
   String(repsFromSettings[managementKey] || SITE_CONFIG.links?.phone || '966546602454')
 );
-const siteOrigin = Astro.site ? Astro.site.origin : 'https://catalog.silvsquare.com';
+const siteOrigin = Astro.site ? Astro.site.origin : 'https://silvsquare.com';
 ---
 
 <!doctype html>
@@ -625,7 +625,7 @@ const siteOrigin = Astro.site ? Astro.site.origin : 'https://catalog.silvsquare.
         }
 
         var isQrSubdomain = window.location.hostname.toLowerCase().indexOf('qr.') === 0;
-        var catalogOrigin = isQrSubdomain ? 'https://catalog.silvsquare.com' : '';
+        var catalogOrigin = isQrSubdomain ? 'https://silvsquare.com' : '';
         var catBtnDefault = document.getElementById('catalog-link-btn');
         var webBtnDefault = document.getElementById('website-link-btn');
         if (isQrSubdomain) {

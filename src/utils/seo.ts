@@ -1,4 +1,4 @@
-export const SITE_URL = 'https://catalog.silvsquare.com';
+export const SITE_URL = 'https://silvsquare.com';
 
 interface SchemaProduct {
   id: string;

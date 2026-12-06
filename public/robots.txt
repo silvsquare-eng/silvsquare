@@ -4,4 +4,4 @@ Disallow: /field/
 Disallow: /admin/
 Disallow: /api/
 
-Sitemap: https://catalog.silvsquare.com/sitemap-index.xml
+Sitemap: https://silvsquare.com/sitemap-index.xml

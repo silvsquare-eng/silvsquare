@@ -15,7 +15,7 @@ const ALLOWED_QR_HOST_EXACT = new Set(['/logo.jpg', '/favicon.ico', '/favicon.sv
  * - `/` or `/index.html` serves the live `/qr/` page directly (preserving `?rep=...`)
  * - `/qr` or `/qr/` redirects 301 to `/` on the QR domain
  * - `/robots.txt` restricts crawling on `qr.*` to the barcode page only (prevents duplicate catalog SEO)
- * - Any other route (e.g. `/catalog/`, `/admin/`) 301-redirects to `https://catalog.silvsquare.com`
+ * - Any other route (e.g. `/catalog/`) 301-redirects to `https://silvsquare.com`
  */
 export async function onRequest(context: MiddlewareContext): Promise<Response> {
   const url = new URL(context.request.url);
@@ -42,7 +42,7 @@ export async function onRequest(context: MiddlewareContext): Promise<Response> {
     if (context.env.ASSETS) {
       return context.env.ASSETS.fetch(new Request(rewritten.toString(), context.request));
     }
-    return Response.redirect(`https://catalog.silvsquare.com/qr/${url.search}`, 301);
+    return Response.redirect(`https://silvsquare.com/qr/${url.search}`, 301);
   }
 
   if (path === '/qr' || path === '/qr/') {
@@ -56,5 +56,5 @@ export async function onRequest(context: MiddlewareContext): Promise<Response> {
     return context.next();
   }
 
-  return Response.redirect(`https://catalog.silvsquare.com${path}${url.search}`, 301);
+  return Response.redirect(`https://silvsquare.com${path}${url.search}`, 301);
 }

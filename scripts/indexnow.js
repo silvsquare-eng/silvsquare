@@ -6,7 +6,7 @@ import { fileURLToPath } from 'url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const HOST = 'catalog.silvsquare.com';
+const HOST = 'silvsquare.com';
 const SITE_URL = `https://${HOST}`;
 const KEY = 'e8f4a9c2b7d14e6f9a3c5b8d2e1f4a7c';
 const KEY_LOCATION = `${SITE_URL}/${KEY}.txt`;

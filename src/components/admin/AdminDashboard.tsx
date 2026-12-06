@@ -2187,7 +2187,7 @@ export function AdminDashboard() {
                         </tr>
                       ) : (
                         coupons.map((c) => {
-                          const shareUrl = `https://catalog.silvsquare.com/catalog/?coupon=${encodeURIComponent(c.code)}`;
+                          const shareUrl = `https://silvsquare.com/catalog/?coupon=${encodeURIComponent(c.code)}`;
                           return (
                             <tr key={c.code} className="hover:bg-[#F7F9FC] transition-colors">
                               <td className="py-3 px-4 border-b border-[#F1F5F9]">
@@ -2427,9 +2427,9 @@ export function AdminDashboard() {
                             </tr>
                           ) : (
                             reps.map((r) => {
-                              const cat1Url = `https://catalog.silvsquare.com/catalog/?rep=${encodeURIComponent(r.slug)}`;
-                              const cat2Url = `https://catalog.silvsquare.com/catalog2/?rep=${encodeURIComponent(r.slug)}`;
-                              const qrUrl = `https://catalog.silvsquare.com/qr/?rep=${encodeURIComponent(r.slug)}`;
+                              const cat1Url = `https://silvsquare.com/catalog/?rep=${encodeURIComponent(r.slug)}`;
+                              const cat2Url = `https://silvsquare.com/catalog2/?rep=${encodeURIComponent(r.slug)}`;
+                              const qrUrl = `https://qr.silvsquare.com/?rep=${encodeURIComponent(r.slug)}`;
                               return (
                                 <tr key={r.slug} className="hover:bg-[#F7F9FC] transition-colors">
                                   <td className="py-3 px-4 border-b border-[#F1F5F9]">
@@ -2710,7 +2710,7 @@ export function AdminDashboard() {
                     <div className="pt-2 border-t border-[#F1F5F9] flex items-center justify-between gap-2">
                       <button
                         type="button"
-                        onClick={() => void handleCopyLink('https://catalog.silvsquare.com/qr/', 'qr-main-url')}
+                        onClick={() => void handleCopyLink('https://qr.silvsquare.com/', 'qr-main-url')}
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E3E8EE] bg-[#F7F9FC] hover:bg-[#E2E8F0]/60 text-[11px] font-semibold text-[#0A2540]"
                       >
                         {copiedCode === 'qr-main-url' ? (
@@ -3170,12 +3170,12 @@ export function AdminDashboard() {
                     {
                       tag: 'gmc-tsv',
                       label: 'رابط التغذية التلقائي لـ Google Merchant (TSV — موصى به)',
-                      url: 'https://catalog.silvsquare.com/api/google-merchant?format=tsv',
+                      url: 'https://silvsquare.com/api/google-merchant?format=tsv',
                     },
                     {
                       tag: 'gmc-xml',
                       label: 'رابط التغذية التلقائي بصيغة XML',
-                      url: 'https://catalog.silvsquare.com/api/google-merchant?format=xml',
+                      url: 'https://silvsquare.com/api/google-merchant?format=xml',
                     },
                   ].map((feed) => (
                     <div

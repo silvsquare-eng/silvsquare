@@ -136,9 +136,9 @@ export function RepDrawer({
     }
   };
 
-  const catalog1Url = cleanPreviewSlug ? `https://catalog.silvsquare.com/catalog/?rep=${cleanPreviewSlug}` : '';
-  const catalog2Url = cleanPreviewSlug ? `https://catalog.silvsquare.com/catalog2/?rep=${cleanPreviewSlug}` : '';
-  const qrUrl = cleanPreviewSlug ? `https://catalog.silvsquare.com/qr/?rep=${cleanPreviewSlug}` : '';
+  const catalog1Url = cleanPreviewSlug ? `https://silvsquare.com/catalog/?rep=${cleanPreviewSlug}` : '';
+  const catalog2Url = cleanPreviewSlug ? `https://silvsquare.com/catalog2/?rep=${cleanPreviewSlug}` : '';
+  const qrUrl = cleanPreviewSlug ? `https://qr.silvsquare.com/?rep=${cleanPreviewSlug}` : '';
 
   return (
     <StripeDrawer

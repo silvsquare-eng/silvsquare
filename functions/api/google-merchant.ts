@@ -1,6 +1,6 @@
 import { ensureD1Schema, getDb, safeJsonParse, type PagesContext } from '../_lib/d1';
 
-const SITE_URL = 'https://catalog.silvsquare.com';
+const SITE_URL = 'https://silvsquare.com';
 
 interface ProductRow {
   id: string;

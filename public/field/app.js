@@ -217,7 +217,7 @@ function selectRep(repId, updateUrl = true) {
   document.getElementById('header-actions').style.display = 'flex';
 
   document.getElementById('header-rep-label').textContent = `${rep.name} • ${rep.region}`;
-  document.getElementById('header-catalog-link').href = `https://catalog.silvsquare.com/catalog?rep=${encodeURIComponent(rep.id)}`;
+  document.getElementById('header-catalog-link').href = `https://silvsquare.com/catalog?rep=${encodeURIComponent(rep.id)}`;
   document.getElementById('radar-region-badge').textContent = rep.region;
 
   const districtSelect = document.getElementById('radar-district');
@@ -1082,7 +1082,7 @@ function buildWhatsAppPitchUrl(item) {
   const digits = String(item.phone || '').replace(/\D/g, '');
   if (!digits) return '';
   const intl = digits.startsWith('05') ? `966${digits.slice(1)}` : (digits.startsWith('966') ? digits : digits);
-  const catalogUrl = `https://catalog.silvsquare.com/catalog?rep=${encodeURIComponent(activeRep.id)}`;
+  const catalogUrl = `https://silvsquare.com/catalog?rep=${encodeURIComponent(activeRep.id)}`;
   const msg = `السلام عليكم، معكم ${activeRep.name} من مصنع المربع الفضي للتعبئة والتغليف. يسعدنا تجهيز تغليف ${item.name} (أكواب، بوكسات، أكياس). هذا رابط الكاتالوج: ${catalogUrl}`;
   return `https://wa.me/${intl}?text=${encodeURIComponent(msg)}`;
 }
