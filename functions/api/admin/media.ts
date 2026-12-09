@@ -27,7 +27,6 @@ export async function onRequestGet(context: PagesContext<R2Env>): Promise<Respon
       items: [],
       truncated: false,
       cursor: null,
-      legacyStudioUrl: 'https://r2.silvsquare.com/',
     });
   }
 
@@ -88,7 +87,6 @@ export async function onRequestGet(context: PagesContext<R2Env>): Promise<Respon
       items,
       truncated: Boolean(listed.truncated),
       cursor: listed.truncated ? listed.cursor || null : null,
-      legacyStudioUrl: 'https://r2.silvsquare.com/',
     });
   } catch (err) {
     return jsonResponse(

@@ -65,5 +65,5 @@
 3. اضغط **تحديث الموقع** مرة واحدة فقط.
 - بعد هالربط، أي كوبون تضيفه أو تعدّله أو توقفه في ورقة `الكوبونات` يتحدّث على الموقع **خلال 60 ثانية بدون إعادة بناء**.
 - روابط جاهزة للمناديب:
-  - `https://catalog.silvsquare.com/catalog/?coupon=VIP10`
-  - `https://catalog.silvsquare.com/catalog/?rep=busultan&coupon=VIP10`
+  - `https://silvsquare.com/catalog/?coupon=VIP10`
+  - `https://silvsquare.com/catalog/?rep=busultan&coupon=VIP10`

@@ -1,6 +1,6 @@
 # دليل حماية بوابة الميدان (`/field/`)
 
-هذا الملف مرجع سريع لتفعيل الحماية الكاملة لبوابة الميدان على `https://catalog.silvsquare.com/field/`.
+هذا الملف مرجع سريع لتفعيل الحماية الكاملة لبوابة الميدان على `https://silvsquare.com/field/`.
 
 ---
 
@@ -19,7 +19,7 @@
 
 ## 2) قفل `/field/` عبر Cloudflare Zero Trust Access (المطلوب)
 
-الخطوات التالية تحمي `/field/` و`/field/app.js` وأرشيف العملاء `/field/data/projects.json` بالكامل، مع بقاء الكتالوج العام (`https://catalog.silvsquare.com/catalog/`) مفتوحاً للعملاء.
+الخطوات التالية تحمي `/field/` و`/field/app.js` وأرشيف العملاء `/field/data/projects.json` بالكامل، مع بقاء الكتالوج العام (`https://silvsquare.com/catalog/`) مفتوحاً للعملاء.
 
 1. ادخل لوحة Cloudflare: https://dash.cloudflare.com/ واختر حساب **`silvsquare`**.
 2. من القائمة الجانبية اختر:
@@ -39,9 +39,9 @@
 8. اضغط **Save**.
 
 ### التحقق بعد التفعيل (في نافذة تصفح خفي)
-- افتح `https://catalog.silvsquare.com/field/` -> لازم يظهر طلب الإيميل وكود الدخول من Cloudflare Access.
-- افتح `https://catalog.silvsquare.com/field/data/projects.json` -> لازم ينقفل بنفس الشاشة ولا يظهر ملف JSON.
-- افتح `https://catalog.silvsquare.com/catalog/` -> لازم يفتح بشكل طبيعي ومباشر بدون طلب تسجيل دخول.
+- افتح `https://silvsquare.com/field/` -> لازم يظهر طلب الإيميل وكود الدخول من Cloudflare Access.
+- افتح `https://silvsquare.com/field/data/projects.json` -> لازم ينقفل بنفس الشاشة ولا يظهر ملف JSON.
+- افتح `https://silvsquare.com/catalog/` -> لازم يفتح بشكل طبيعي ومباشر بدون طلب تسجيل دخول.
 
 ---
 

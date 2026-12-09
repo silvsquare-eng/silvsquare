@@ -7,7 +7,7 @@
  * 2) CF_DEPLOY_HOOK_URL  : رابط Cloudflare Pages Deploy Hook (انسخه من الكود القديم)
  */
 
-var D1_SYNC_WEBHOOK_URL = "https://catalog.silvsquare.com/api/sync-webhook";
+var D1_SYNC_WEBHOOK_URL = "https://silvsquare.com/api/sync-webhook";
 
 function getConfig_() {
   var props = PropertiesService.getScriptProperties();

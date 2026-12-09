@@ -1,7 +1,7 @@
 # دليل تشغيل Cloudflare D1 ولوحة الإدارة (`/admin/`)
 
 تم التحويل الكامل إلى **Cloudflare D1** مع لوحة إدارة بأسلوب Stripe على الرابط:
-`https://catalog.silvsquare.com/admin/`
+`https://silvsquare.com/admin/`
 
 ---
 
@@ -36,7 +36,7 @@
 
 ## 3) تهيئة الجداول واستيراد 1,356 منتج بضغطة زر (بدون CLI)
 
-1. افتح `https://catalog.silvsquare.com/admin/`.
+1. افتح `https://silvsquare.com/admin/`.
 2. بيطلع لك زر **«تهيئة واستيراد المنتجات الآن»** — اضغطه مرة وحدة.
 3. ينشئ الجداول الثلاثة (`products`, `coupons`, `settings`) ويستورد كل المنتجات تلقائياً داخل D1 خلال ثوانٍ.
 
@@ -79,7 +79,7 @@ npm run dev:cf
 
 1. في لوحة Cloudflare لمشروع **`silvsquare`**: افتح **Settings** > **Bindings** > **Add** > **R2 bucket**.
 2. **Variable name:** `R2` (يقرأ الكود أيضاً أي اسم آخر مثل `MEDIA` أو `silvsquaresa` تلقائياً).
-3. **R2 bucket:** اختر نفس الباكت اللي يشتغل عليه `r2-studio` واضغط Save ثم Retry deployment.
-4. بتقدر ترفع وتستعرض وتربط صور المنتجات بالصور (بدون روابط نصية) داخل تبويب **«استوديو الصور (R2)»** وداخل درج كل منتج — مع بقاء الاستوديو القديم شغّال على `https://r2.silvsquare.com/`.
+3. **R2 bucket:** اختر سطل `silvsquaresa` واضغط Save ثم Retry deployment.
+4. يمكنك رفع واستعراض وربط صور المنتجات مباشرة من داخل تبويب **«مكتبة الصور»** وداخل درج كل منتج من لوحة التحكم الموحدة.
 
 

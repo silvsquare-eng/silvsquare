@@ -7,7 +7,6 @@ import {
   Copy,
   Check,
   Trash2,
-  ExternalLink,
   Loader2,
   RefreshCw,
   HardDrive,
@@ -36,7 +35,6 @@ interface MediaListResponse {
   items: R2MediaItem[];
   truncated: boolean;
   cursor: string | null;
-  legacyStudioUrl: string;
 }
 
 function formatBytes(bytes: number): string {
@@ -45,9 +43,73 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
+function useR2MediaLibrary({
+  enabled = true,
+  limit = 120,
+  debounceMs = 150,
+  onError,
+}: {
+  enabled?: boolean;
+  limit?: number;
+  debounceMs?: number;
+  onError?: (message: string) => void;
+}) {
+  const [r2Bound, setR2Bound] = useState<boolean>(true);
+  const [prefix, setPrefix] = useState<string>('');
+  const [folders, setFolders] = useState<string[]>([]);
+  const [items, setItems] = useState<R2MediaItem[]>([]);
+  const [query, setQuery] = useState<string>('');
+  const [loading, setLoading] = useState<boolean>(enabled);
+  const [error, setError] = useState<string>('');
+
+  const loadMedia = useCallback(async () => {
+    if (!enabled) return;
+    setLoading(true);
+    setError('');
+    try {
+      const params = new URLSearchParams({ limit: String(limit) });
+      if (prefix) params.set('prefix', prefix.endsWith('/') ? prefix : `${prefix}/`);
+      if (query.trim()) params.set('q', query.trim());
+
+      const res = await adminFetch<MediaListResponse>(`/api/admin/media?${params.toString()}`);
+      setR2Bound(Boolean(res.r2Bound));
+      setFolders(res.folders || []);
+      setItems(res.items || []);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'تعذّر تحميل مكتبة الصور.';
+      setError(msg);
+      onError?.(msg);
+    } finally {
+      setLoading(false);
+    }
+  }, [enabled, limit, prefix, query, onError]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    const timer = setTimeout(() => {
+      void loadMedia();
+    }, debounceMs);
+    return () => clearTimeout(timer);
+  }, [enabled, debounceMs, loadMedia]);
+
+  return {
+    r2Bound,
+    prefix,
+    setPrefix,
+    folders,
+    items,
+    setItems,
+    query,
+    setQuery,
+    loading,
+    error,
+    setError,
+    loadMedia,
+  };
+}
+
 /**
  * Full Stripe-style R2 Media Studio tab inside /admin/
- * Keeps a direct link to the legacy r2-studio (https://r2.silvsquare.com/) alongside it.
  */
 export function R2MediaStudio({
   onToast,
@@ -56,18 +118,25 @@ export function R2MediaStudio({
   onToast: (tone: 'success' | 'error', text: string) => void;
   onProductUpdated?: () => void;
 }) {
-  const [r2Bound, setR2Bound] = useState<boolean>(true);
-  const [prefix, setPrefix] = useState<string>('');
+  const handleLoadError = useCallback((msg: string) => onToast('error', msg), [onToast]);
+  const {
+    r2Bound,
+    prefix,
+    setPrefix,
+    folders,
+    items,
+    setItems,
+    query,
+    setQuery,
+    loading,
+    loadMedia,
+  } = useR2MediaLibrary({ limit: 120, debounceMs: 150, onError: handleLoadError });
+
   const [uploadFolder, setUploadFolder] = useState<string>('silvsquaresa');
-  const [folders, setFolders] = useState<string[]>([]);
-  const [items, setItems] = useState<R2MediaItem[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
   const [uploading, setUploading] = useState<boolean>(false);
   const [dragging, setDragging] = useState<boolean>(false);
-  const [query, setQuery] = useState<string>('');
   const [copiedKey, setCopiedKey] = useState<string>('');
   const [confirmDeleteKey, setConfirmDeleteKey] = useState<string>('');
-  const [legacyUrl, setLegacyUrl] = useState<string>('https://r2.silvsquare.com/');
 
   // Assign-to-product drawer
   const [assignMedia, setAssignMedia] = useState<R2MediaItem | null>(null);
@@ -76,32 +145,6 @@ export function R2MediaStudio({
   const [assignBusy, setAssignBusy] = useState<boolean>(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const loadMedia = useCallback(async () => {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams({ limit: '120' });
-      if (prefix) params.set('prefix', prefix.endsWith('/') ? prefix : `${prefix}/`);
-      if (query.trim()) params.set('q', query.trim());
-
-      const res = await adminFetch<MediaListResponse>(`/api/admin/media?${params.toString()}`);
-      setR2Bound(Boolean(res.r2Bound));
-      setFolders(res.folders || []);
-      setItems(res.items || []);
-      if (res.legacyStudioUrl) setLegacyUrl(res.legacyStudioUrl);
-    } catch (err) {
-      onToast('error', err instanceof Error ? err.message : 'تعذّر تحميل مكتبة الصور.');
-    } finally {
-      setLoading(false);
-    }
-  }, [prefix, query, onToast]);
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      void loadMedia();
-    }, 150);
-    return () => clearTimeout(timer);
-  }, [loadMedia]);
 
   useEffect(() => {
     if (!assignMedia) return;
@@ -195,17 +238,6 @@ export function R2MediaStudio({
       <StripePageHeader
         title="مكتبة الصور"
         subtitle="ارفع صور المنتجات وأدِر مكتبة الصور واربطها بالمنتجات بضغطة واحدة."
-        secondaryActions={
-          <a
-            href={legacyUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#E3E8EE] bg-white hover:bg-[#F7F9FC] text-xs font-semibold text-[#475569]"
-          >
-            <ExternalLink className="w-3.5 h-3.5" />
-            المكتبة الخارجية
-          </a>
-        }
         primaryAction={
           <>
             <input
@@ -245,15 +277,6 @@ export function R2MediaStudio({
               </p>
             </div>
             <div className="flex items-center gap-2">
-              <a
-                href={legacyUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white border border-[#FDE68A] text-[#92400E] text-xs font-semibold hover:bg-[#FEF3C7]"
-              >
-                <ExternalLink className="w-3.5 h-3.5" />
-                المكتبة الخارجية
-              </a>
               <button
                 type="button"
                 onClick={() => void loadMedia()}
@@ -602,40 +625,20 @@ export function MediaPickerDrawer({
   onSelect: (url: string) => void;
   title?: string;
 }) {
-  const [r2Bound, setR2Bound] = useState(true);
-  const [prefix, setPrefix] = useState('');
-  const [folders, setFolders] = useState<string[]>([]);
-  const [items, setItems] = useState<R2MediaItem[]>([]);
-  const [query, setQuery] = useState('');
-  const [loading, setLoading] = useState(false);
+  const {
+    r2Bound,
+    prefix,
+    setPrefix,
+    folders,
+    items,
+    query,
+    setQuery,
+    loading,
+    error,
+    setError,
+  } = useR2MediaLibrary({ enabled: open, limit: 80, debounceMs: 120 });
   const [uploading, setUploading] = useState(false);
-  const [error, setError] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
-
-  const load = useCallback(async () => {
-    if (!open) return;
-    setLoading(true);
-    setError('');
-    try {
-      const params = new URLSearchParams({ limit: '80' });
-      if (prefix) params.set('prefix', prefix.endsWith('/') ? prefix : `${prefix}/`);
-      if (query.trim()) params.set('q', query.trim());
-      const res = await adminFetch<MediaListResponse>(`/api/admin/media?${params.toString()}`);
-      setR2Bound(Boolean(res.r2Bound));
-      setFolders(res.folders || []);
-      setItems(res.items || []);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'تعذّر تحميل مكتبة الصور.');
-    } finally {
-      setLoading(false);
-    }
-  }, [open, prefix, query]);
-
-  useEffect(() => {
-    if (!open) return;
-    const t = setTimeout(() => void load(), 120);
-    return () => clearTimeout(t);
-  }, [open, load]);
 
   const handleQuickUpload = async (files: FileList) => {
     if (!files.length) return;
@@ -674,14 +677,6 @@ export function MediaPickerDrawer({
           <div className="p-4 rounded-xl bg-[#FFFBEB] border border-[#FDE68A] text-xs text-[#92400E] space-y-2">
             <p className="font-bold">مخزن الصور غير مربوط حالياً.</p>
             <p>اربط مخزن الصور في إعدادات الاستضافة لتفعيل اختيار ورفع الصور مباشرة.</p>
-            <a
-              href="https://r2.silvsquare.com/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 font-bold underline"
-            >
-              فتح المكتبة الخارجية <ExternalLink className="w-3 h-3" />
-            </a>
           </div>
         ) : (
           <>

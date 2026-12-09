@@ -1067,8 +1067,8 @@ export function AdminDashboard() {
                   قاعدة البيانات سليمة — لكن جلسة التحقق منفصلة بين /admin و /api/admin
                 </p>
                 <p className="text-xs text-[#991B1B]/90 leading-relaxed">
-                  ادمج المسارين <code className="font-mono bg-white/80 px-1 rounded">catalog.silvsquare.com/admin</code> و
-                  <code className="font-mono bg-white/80 px-1 rounded">catalog.silvsquare.com/api/admin</code> داخل <strong>نفس تطبيق الحماية الواحد</strong>.
+                  ادمج المسارين <code className="font-mono bg-white/80 px-1 rounded">silvsquare.com/admin</code> و
+                  <code className="font-mono bg-white/80 px-1 rounded">silvsquare.com/api/admin</code> داخل <strong>نفس تطبيق الحماية الواحد</strong>.
                 </p>
               </div>
               <div className="flex items-center gap-2 shrink-0">
@@ -3246,7 +3246,7 @@ export function AdminDashboard() {
                   </div>
                   <button
                     type="button"
-                    onClick={() => void handleCopyLink('https://catalog.silvsquare.com/api/sync-webhook', 'magic-webhook')}
+                    onClick={() => void handleCopyLink('https://silvsquare.com/api/sync-webhook', 'magic-webhook')}
                     className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E3E8EE] bg-[#F7F9FC] hover:bg-[#E2E8F0]/60 text-[11px] font-mono font-semibold text-[#0A2540]"
                   >
                     {copiedCode === 'magic-webhook' ? <Check className="w-3.5 h-3.5 text-[#0E9F6E]" /> : <Copy className="w-3.5 h-3.5" />}

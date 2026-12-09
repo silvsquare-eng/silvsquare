@@ -109,7 +109,7 @@ export function buildR2PublicUrl(key: string, env: R2Env, origin?: string): stri
   }
 
   // Universal fallback: served directly from the bound R2 bucket via /api/media/ with 1-year immutable cache
-  const baseOrigin = origin ? origin.replace(/\/+$/, '') : 'https://catalog.silvsquare.com';
+  const baseOrigin = origin ? origin.replace(/\/+$/, '') : 'https://silvsquare.com';
   return `${baseOrigin}/api/media/${encodedKey}`;
 }
 
