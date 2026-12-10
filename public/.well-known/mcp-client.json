@@ -1,0 +1,17 @@
+﻿{
+  "client_id": "https://silvsquare.com/.well-known/mcp-client.json",
+  "client_name": "Silver Square Antigravity",
+  "client_uri": "https://silvsquare.com",
+  "redirect_uris": [
+    "http://localhost:4464/oauth/callback",
+    "http://127.0.0.1:4464/oauth/callback"
+  ],
+  "grant_types": [
+    "authorization_code",
+    "refresh_token"
+  ],
+  "response_types": [
+    "code"
+  ],
+  "token_endpoint_auth_method": "none"
+}
