@@ -32,6 +32,7 @@ import {
   ArrowUp,
   ArrowDown,
   Save,
+  LogOut,
 } from 'lucide-react';
 import {
   StripeBadge,
@@ -1027,10 +1028,20 @@ export function AdminDashboard() {
 
           <div className="flex items-center gap-2 shrink-0">
             {status?.accessEmail || status?.protectedByAccess ? (
-              <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-medium text-[#047857] bg-[#ECFDF5] border border-[#A7F3D0] px-2.5 py-1 rounded-lg">
-                <ShieldCheck className="w-3.5 h-3.5" />
-                {status.accessEmail || 'جلسة محمية'}
-              </span>
+              <>
+                <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-medium text-[#047857] bg-[#ECFDF5] border border-[#A7F3D0] px-2.5 py-1 rounded-lg">
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  {status.accessEmail || 'جلسة محمية'}
+                </span>
+                <a
+                  href="/cdn-cgi/access/logout"
+                  title="تسجيل الخروج من لوحة الإدارة"
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#596780] hover:text-[#991B1B] hover:bg-[#FEF2F2] border border-[#E3E8EE] hover:border-[#FECACA] px-2.5 py-1 rounded-lg transition-colors"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">خروج</span>
+                </a>
+              </>
             ) : status ? (
               <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-medium text-[#B45309] bg-[#FFFBEB] border border-[#FDE68A] px-2.5 py-1 rounded-lg">
                 <AlertTriangle className="w-3.5 h-3.5" />
