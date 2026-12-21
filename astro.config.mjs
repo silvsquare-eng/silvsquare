@@ -11,9 +11,4 @@ export default defineConfig({
       applyBaseStyles: false,
     }),
   ],
-  vite: {
-    build: {
-      cssMinify: 'esbuild'
-    }
-  }
 });
