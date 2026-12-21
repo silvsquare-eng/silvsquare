@@ -27,3 +27,6 @@ dist-ssr
 exports/
 src/data/settings.json
 src/data/catalog.json
+
+# Local agent system skills
+skills/
