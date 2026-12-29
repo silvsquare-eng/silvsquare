@@ -33,6 +33,7 @@ import {
   ArrowDown,
   Save,
   LogOut,
+  MapPin,
 } from 'lucide-react';
 import {
   StripeBadge,
@@ -56,11 +57,12 @@ import { CouponDrawer } from './CouponDrawer';
 import { PromotionDrawer } from './PromotionDrawer';
 import { RepDrawer } from './RepDrawer';
 import { R2MediaStudio } from './R2MediaStudio';
+import { RepVisitsCRM } from './RepVisitsCRM';
 import { calculateTaxBreakdown, formatSAR, resolveTaxConfig } from '@/utils/pricing';
 import { SarPrice, SarSymbol } from '@/components/SarPrice';
 import { SITE_CONFIG } from '@/config/site';
 
-type NavTab = 'overview' | 'products' | 'coupons' | 'reps' | 'media' | 'settings';
+type NavTab = 'overview' | 'products' | 'coupons' | 'crm' | 'reps' | 'media' | 'settings';
 
 export function AdminDashboard() {
   const [activeTab, setActiveTab] = useState<NavTab>('overview');
@@ -841,6 +843,7 @@ export function AdminDashboard() {
     { id: 'overview', label: 'نظرة عامة', icon: LayoutDashboard },
     { id: 'products', label: 'المنتجات والأسعار', icon: Package, count: status?.counts.totalProducts },
     { id: 'coupons', label: 'العروض والكوبونات', icon: Flame, count: activePromotionsCount + activeCouponsCount },
+    { id: 'crm', label: 'متابعة المندوبين (CRM)', icon: MapPin },
     { id: 'reps', label: 'المندوبون والباركود', icon: Users, count: activeRepsCount },
     { id: 'media', label: 'مكتبة الصور', icon: ImageIcon },
     { id: 'settings', label: 'الإعدادات', icon: Settings },
@@ -2925,6 +2928,9 @@ export function AdminDashboard() {
               )}
             </div>
           )}
+
+          {/* ===================== TAB 4B: REP VISITS CRM ===================== */}
+          {activeTab === 'crm' && <RepVisitsCRM onToast={showToast} />}
 
           {/* ===================== TAB 5: MEDIA LIBRARY ===================== */}
           {activeTab === 'media' && (

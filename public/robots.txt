@@ -2,6 +2,7 @@ User-agent: *
 Allow: /
 Disallow: /field/
 Disallow: /admin/
+Disallow: /rep/
 Disallow: /api/
 
 Sitemap: https://silvsquare.com/sitemap-index.xml

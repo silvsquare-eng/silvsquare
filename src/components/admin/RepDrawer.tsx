@@ -24,6 +24,8 @@ export function RepDrawer({
   const [qrName, setQrName] = useState('');
   const [qrRole, setQrRole] = useState('مستشار المبيعات');
   const [qrOrder, setQrOrder] = useState('10');
+  const [mobilePin, setMobilePin] = useState('');
+  const [dailyTarget, setDailyTarget] = useState('10');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [copiedUrl, setCopiedUrl] = useState('');
@@ -42,6 +44,8 @@ export function RepDrawer({
       setQrName(rep.qrName || '');
       setQrRole(rep.qrRole || 'مستشار المبيعات');
       setQrOrder(String(rep.qrOrder ?? 10));
+      setMobilePin(rep.mobilePin || '');
+      setDailyTarget(String(rep.dailyTarget ?? 10));
     } else {
       setSlug('');
       setName('');
@@ -52,6 +56,8 @@ export function RepDrawer({
       setQrName('');
       setQrRole('مستشار المبيعات');
       setQrOrder('10');
+      setMobilePin('');
+      setDailyTarget('10');
     }
   }, [open, rep]);
 
@@ -110,6 +116,8 @@ export function RepDrawer({
           qrName: effectiveQrName,
           qrRole: qrRole.trim() || 'مستشار المبيعات',
           qrOrder: Number(qrOrder) || 10,
+          mobilePin: mobilePin.replace(/\D/g, '').trim(),
+          dailyTarget: Math.max(1, Math.min(100, Number(dailyTarget) || 10)),
           notes: notes.trim(),
         }),
       });
@@ -139,6 +147,8 @@ export function RepDrawer({
   const catalog1Url = cleanPreviewSlug ? `https://silvsquare.com/catalog/?rep=${cleanPreviewSlug}` : '';
   const catalog2Url = cleanPreviewSlug ? `https://silvsquare.com/catalog2/?rep=${cleanPreviewSlug}` : '';
   const qrUrl = cleanPreviewSlug ? `https://qr.silvsquare.com/?rep=${cleanPreviewSlug}` : '';
+  const repMobileUrl = 'https://silvsquare.com/rep/';
+  const defaultPinHint = phone.replace(/\D/g, '').slice(-4) || '1234';
 
   return (
     <StripeDrawer
@@ -291,6 +301,47 @@ export function RepDrawer({
           </div>
         </div>
 
+        {/* Mobile Rep App Settings (/rep/) */}
+        <div className="rounded-xl border border-[#E3E8EE] bg-[#FFFBF8] p-3.5 space-y-2.5">
+          <div>
+            <p className="text-xs font-bold text-[#0A2540]">شاشة جوال المندوب الميداني (/rep/)</p>
+            <p className="text-[11px] text-[#596780] mt-0.5">
+              لو تركت رمز الدخول فاضي، يدخل المندوب تلقائياً بآخر 4 أرقام من رقم جواله ({defaultPinHint}).
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-2.5">
+            <div>
+              <label className="block text-[11px] font-semibold text-[#596780] mb-1">
+                رمز الدخول PIN (4–6 أرقام)
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                value={mobilePin}
+                onChange={(e) => setMobilePin(e.target.value.replace(/\D/g, ''))}
+                placeholder={`افتراضي: ${defaultPinHint}`}
+                dir="ltr"
+                className="w-full rounded-lg border border-[#E3E8EE] bg-white px-2.5 py-1.5 text-xs font-mono text-left focus:outline-none focus:border-[#0A2540]"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-[#596780] mb-1">
+                الهدف اليومي للزيارات
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={100}
+                value={dailyTarget}
+                onChange={(e) => setDailyTarget(e.target.value)}
+                dir="ltr"
+                className="w-full rounded-lg border border-[#E3E8EE] bg-white px-2.5 py-1.5 text-xs font-mono text-left focus:outline-none focus:border-[#0A2540]"
+              />
+            </div>
+          </div>
+        </div>
+
         <div>
           <label className="block text-xs font-semibold text-[#0A2540] mb-1">ملاحظة داخلية (اختياري)</label>
           <input
@@ -309,6 +360,7 @@ export function RepDrawer({
               { tag: 'cat1', label: 'الكتالوج الأساسي', url: catalog1Url },
               { tag: 'cat2', label: 'كتالوج الجملة', url: catalog2Url },
               { tag: 'qr', label: 'صفحة الباركود QR', url: qrUrl },
+              { tag: 'rep-app', label: 'شاشة جوال المندوب (CRM)', url: repMobileUrl },
             ].map((item) => (
               <div
                 key={item.tag}

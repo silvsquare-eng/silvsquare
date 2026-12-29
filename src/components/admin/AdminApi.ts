@@ -93,8 +93,119 @@ export interface AdminRep {
   qrRole: string;
   qrOrder: number;
   notes: string;
+  mobilePin?: string;
+  dailyTarget?: number;
   createdAt?: string;
   updatedAt?: string;
+}
+
+export type VisitStage =
+  | 'assigned'
+  | 'first_visit'
+  | 'interested'
+  | 'samples'
+  | 'quoted'
+  | 'ordered'
+  | 'declined';
+
+export interface AdminRepVisit {
+  id: string;
+  source: string;
+  visitedAt: string;
+  rawTimestamp?: string;
+  repSlug: string;
+  repName: string;
+  shopName: string;
+  contactName: string;
+  district: string;
+  rawDistrict?: string;
+  phone: string;
+  notes: string;
+  stage: VisitStage;
+  requestedProduct: string;
+  orderValue: number | null;
+  nextFollowupAt: string;
+  lat: number | null;
+  lng: number | null;
+  meachatStatus: string;
+  meachatLabel: string;
+  meachatSyncedAt?: string;
+  assignedBy?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface RepScorecardItem {
+  repSlug: string;
+  repName: string;
+  meachatLabel: string;
+  totalVisits: number;
+  activeDays: number;
+  dailyAvg: number;
+  withPhone: number;
+  phoneRate: number;
+  samplesCount: number;
+  quotedCount: number;
+  quoteRate: number;
+  orderedCount: number;
+  closeRate: number;
+  declinedCount: number;
+  assignedCount: number;
+  totalOrderValue: number;
+  score: number;
+}
+
+export interface DistrictHeatmapItem {
+  district: string;
+  totalVisits: number;
+  withPhone: number;
+  phoneRate: number;
+  orderedCount: number;
+  reps: string[];
+}
+
+export interface DuplicateShopAlert {
+  shopName: string;
+  district: string;
+  count: number;
+  reps: string[];
+  latestVisit: string;
+  ids: string[];
+}
+
+export interface RepVisitsSummary {
+  totalVisits: number;
+  assignedTasks: number;
+  withPhone: number;
+  phoneRate: number;
+  quotedOrSamples: number;
+  orderedCount: number;
+  closeRate: number;
+  totalOrderValue: number;
+  dueFollowups: number;
+  duplicateShopsCount: number;
+}
+
+export interface RepVisitsResponse {
+  ok: boolean;
+  period: string;
+  totalInPeriod: number;
+  filteredCount: number;
+  summary: RepVisitsSummary;
+  scorecard: RepScorecardItem[];
+  districtHeatmap: DistrictHeatmapItem[];
+  duplicates: DuplicateShopAlert[];
+  districts: string[];
+  reps: {
+    slug: string;
+    name: string;
+    phone: string;
+    active: boolean;
+    hasCustomPin: boolean;
+    dailyTarget: number;
+  }[];
+  hasMeachatToken: boolean;
+  items: AdminRepVisit[];
 }
 
 export interface R2MediaItem {

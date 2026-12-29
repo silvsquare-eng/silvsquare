@@ -9,6 +9,8 @@ interface RepRow {
   qr_name?: string;
   qr_role?: string;
   qr_order?: number;
+  mobile_pin?: string;
+  daily_target?: number;
   notes: string;
   created_at: string;
   updated_at: string;
@@ -45,6 +47,8 @@ function serializeRep(row: RepRow) {
     qrName: row.qr_name || '',
     qrRole: row.qr_role || 'مستشار المبيعات',
     qrOrder: Number.isFinite(Number(row.qr_order)) ? Number(row.qr_order) : 10,
+    mobilePin: row.mobile_pin || '',
+    dailyTarget: Number.isFinite(Number(row.daily_target)) && Number(row.daily_target) > 0 ? Number(row.daily_target) : 10,
     notes: row.notes || '',
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -106,6 +110,8 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       qrName?: string;
       qrRole?: string;
       qrOrder?: number;
+      mobilePin?: string;
+      dailyTarget?: number;
       notes?: string;
     };
 
@@ -183,11 +189,14 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     const qrName = String(body.qrName ?? '').trim();
     const qrRole = String(body.qrRole || '').trim() || 'مستشار المبيعات';
     const qrOrder = Number.isFinite(Number(body.qrOrder)) ? Math.round(Number(body.qrOrder)) : 10;
+    const mobilePin = String(body.mobilePin ?? '').replace(/\D/g, '').slice(0, 8);
+    const dailyTargetRaw = Number(body.dailyTarget);
+    const dailyTarget = Number.isFinite(dailyTargetRaw) && dailyTargetRaw >= 1 ? Math.min(100, Math.round(dailyTargetRaw)) : 10;
 
     await db
       .prepare(
-        `INSERT INTO reps (slug, name, phone, active, show_in_qr, qr_name, qr_role, qr_order, notes, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, datetime('now'))
+        `INSERT INTO reps (slug, name, phone, active, show_in_qr, qr_name, qr_role, qr_order, mobile_pin, daily_target, notes, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, datetime('now'))
          ON CONFLICT(slug) DO UPDATE SET
            name = excluded.name,
            phone = excluded.phone,
@@ -196,10 +205,12 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
            qr_name = excluded.qr_name,
            qr_role = excluded.qr_role,
            qr_order = excluded.qr_order,
+           mobile_pin = excluded.mobile_pin,
+           daily_target = excluded.daily_target,
            notes = excluded.notes,
            updated_at = datetime('now')`
       )
-      .bind(slug, name, phone, active, showInQr, qrName, qrRole, qrOrder, notes)
+      .bind(slug, name, phone, active, showInQr, qrName, qrRole, qrOrder, mobilePin, dailyTarget, notes)
       .run();
 
     const saved = await db.prepare('SELECT * FROM reps WHERE slug = ?1').bind(slug).first<RepRow>();
