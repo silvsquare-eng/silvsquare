@@ -1,4 +1,5 @@
 import { ensureD1Schema, getDb, jsonResponse, timingSafeEqual, type PagesContext } from '../_lib/d1';
+import { isMeachatAutoSyncConfigured, syncUnsyncedVisitsBatch } from '../_lib/meachat';
 import {
   mapCsvRecordToVisitInput,
   upsertVisitsBatch,
@@ -72,10 +73,28 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     }
 
     const result = await upsertVisitsBatch(db, normalized);
+
+    // Auto-sync newly arriving leads with phone numbers to MeaChat (tags + 6 custom fields)
+    let meachat = { synced: 0, failed: 0, remaining: 0, lastError: undefined as string | undefined };
+    if (isMeachatAutoSyncConfigured(env)) {
+      const batchLimit = Math.min(15, Math.max(1, normalized.length));
+      const mcRes = await syncUnsyncedVisitsBatch(db, env, batchLimit);
+      meachat = {
+        synced: mcRes.synced,
+        failed: mcRes.failed,
+        remaining: mcRes.remaining,
+        lastError: mcRes.lastError,
+      };
+    }
+
     return jsonResponse({
       ok: true,
       ...result,
-      message: `تم حفظ ${result.imported} زيارة في نظام الـ CRM بنجاح!`,
+      meachat,
+      message:
+        meachat.synced > 0
+          ? `تم حفظ ${result.imported} زيارة وترحيل ${meachat.synced} عميل تلقائياً إلى ميشات بالوسوم والحقول!`
+          : `تم حفظ ${result.imported} زيارة في نظام الـ CRM بنجاح!`,
     });
   } catch (err) {
     return jsonResponse(

@@ -24,6 +24,8 @@ export interface AdminEnv {
   REP_VISITS_CSV_URL?: string;
   REP_SESSION_SECRET?: string;
   MEACHAT_API_TOKEN?: string;
+  MEACHAT_PHONE_NUMBER_ID?: string;
+  MEACHAT_API_BASE?: string;
   MEACHAT_WEBHOOK_URL?: string;
 }
 

@@ -184,6 +184,8 @@ export interface RepVisitsSummary {
   totalOrderValue: number;
   dueFollowups: number;
   duplicateShopsCount: number;
+  syncedMeachatCount?: number;
+  unsyncedMeachatCount?: number;
 }
 
 export interface RepVisitsResponse {

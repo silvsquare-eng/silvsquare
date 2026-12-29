@@ -134,6 +134,8 @@ export function RepVisitsCRM({
   const [data, setData] = useState<RepVisitsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [syncingSheet, setSyncingSheet] = useState(false);
+  const [bulkMeachatSyncing, setBulkMeachatSyncing] = useState(false);
+  const [bulkMeachatProgress, setBulkMeachatProgress] = useState('');
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [sendingMeachatId, setSendingMeachatId] = useState<string | null>(null);
   const [copiedWebhook, setCopiedWebhook] = useState(false);
@@ -277,6 +279,44 @@ export function RepVisitsCRM({
       onToast('error', err instanceof Error ? err.message : 'تعذّر تحديث المرحلة.');
     } finally {
       setUpdatingId(null);
+    }
+  };
+
+  const handleBulkSyncMeachat = async () => {
+    setBulkMeachatSyncing(true);
+    setBulkMeachatProgress('جاري الترحيل...');
+    let totalSynced = 0;
+    try {
+      for (let round = 0; round < 20; round++) {
+        const res = await adminFetch<{
+          ok: boolean;
+          synced: number;
+          failed: number;
+          remaining: number;
+          lastError?: string;
+          message?: string;
+        }>('/api/admin/reps-visits', {
+          method: 'POST',
+          body: JSON.stringify({ action: 'sync_all_meachat' }),
+        });
+        totalSynced += res.synced || 0;
+        setBulkMeachatProgress(`تم ترحيل ${totalSynced} • متبقي ${res.remaining}`);
+        if (res.remaining <= 0 || res.synced === 0) {
+          onToast(
+            res.failed > 0 && totalSynced === 0 ? 'error' : 'success',
+            totalSynced > 0
+              ? `تم ترحيل ${totalSynced} عميل إلى ميشات بالوسوم والـ 6 حقول المخصصة (جاهزين للبث) ✅`
+              : res.message || 'كل العملاء مُرحّلون في ميشات بالفعل.'
+          );
+          break;
+        }
+      }
+      await loadVisits();
+    } catch (err) {
+      onToast('error', err instanceof Error ? err.message : 'تعذّر الترحيل الجماعي إلى ميشات.');
+    } finally {
+      setBulkMeachatSyncing(false);
+      setBulkMeachatProgress('');
     }
   };
 
@@ -459,6 +499,22 @@ export function RepVisitsCRM({
             >
               <Upload className="w-3.5 h-3.5 text-[#596780]" />
               استيراد CSV
+            </button>
+            <button
+              type="button"
+              disabled={bulkMeachatSyncing || !data?.hasMeachatToken}
+              onClick={() => void handleBulkSyncMeachat()}
+              title="ترحيل كل العملاء الذين لديهم رقم جوال إلى ميشات بالوسوم والـ 6 حقول المخصصة للبث"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#A7F3D0] bg-[#ECFDF5] hover:bg-[#D1FAE5] disabled:opacity-50 text-xs font-bold text-[#047857] transition-colors"
+            >
+              {bulkMeachatSyncing ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Send className="w-3.5 h-3.5" />
+              )}
+              {bulkMeachatSyncing
+                ? bulkMeachatProgress
+                : `ترحيل لميشات للبث${summary?.unsyncedMeachatCount ? ` (${summary.unsyncedMeachatCount})` : ''}`}
             </button>
             <button
               type="button"
@@ -1032,9 +1088,20 @@ export function RepVisitsCRM({
                             </a>
                             {v.meachatStatus && v.meachatStatus !== 'none' && (
                               <div>
-                                <StripeBadge tone="success">
-                                  <Check className="w-2.5 h-2.5" />
-                                  {v.meachatStatus === 'synced' ? 'مُرحّل لميشات' : 'تمت المراسلة'}
+                                <StripeBadge tone={v.meachatStatus === 'error' ? 'danger' : 'success'}>
+                                  {v.meachatStatus === 'synced' ? (
+                                    <>
+                                      <Check className="w-2.5 h-2.5" />
+                                      مُرحّل للبث (ميشات)
+                                    </>
+                                  ) : v.meachatStatus === 'error' ? (
+                                    'فشل ترحيل ميشات'
+                                  ) : (
+                                    <>
+                                      <Check className="w-2.5 h-2.5" />
+                                      تمت المراسلة
+                                    </>
+                                  )}
                                 </StripeBadge>
                               </div>
                             )}

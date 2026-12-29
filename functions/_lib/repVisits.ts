@@ -72,11 +72,16 @@ export function extractPhoneAndContact(rawPhone?: string, existingContact = ''):
   const input = toEnglishDigits(String(rawPhone || '')).trim();
   if (!input) return { phone: '', contactName: existingContact.trim() };
 
-  // Extract inline text (Arabic or Latin words) as contact name if not already provided
-  const textOnly = input
+  // Extract inline text (Arabic or Latin words) as contact name if not already provided,
+  // ignoring non-name status words reps sometimes write in the phone column (e.g. "امتنع", "بدون").
+  const rawTextOnly = input
     .replace(/[+\-()[\]/\\.,:;0-9]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+  const isStatusWord = /^(امتنع|بدون|لا\s*يوجد|لايوجد|ما\s*في|مافي|غير\s*متوفر|رافض|الثقبة|الخبر|الدمام|-)$/i.test(
+    rawTextOnly
+  );
+  const textOnly = isStatusWord ? '' : rawTextOnly;
 
   const digits = input.replace(/\D/g, '');
   let phone = '';
@@ -457,7 +462,7 @@ export async function upsertVisitsBatch(
       const district = normalizeDistrict(rawDistrict);
       const { phone, contactName } = extractPhoneAndContact(item.phone, item.contactName || '');
       const notes = String(item.notes || '').trim();
-      const stage = inferStageFromNotes(notes, item.stage);
+      const stage = inferStageFromNotes(`${notes} ${String(item.phone || '')}`, item.stage);
       const requestedProduct = String(item.requestedProduct || '').trim() || inferProductFromNotes(notes);
       const numOrder =
         item.orderValue !== null && item.orderValue !== undefined && String(item.orderValue).trim() !== ''

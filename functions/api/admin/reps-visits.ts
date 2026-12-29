@@ -1,5 +1,10 @@
 import { ensureD1Schema, getDb, jsonResponse, type PagesContext } from '../../_lib/d1';
 import {
+  isMeachatAutoSyncConfigured,
+  syncUnsyncedVisitsBatch,
+  syncVisitToMeachat,
+} from '../../_lib/meachat';
+import {
   computeCrmAnalytics,
   computePeriodCutoff,
   DEFAULT_REP_VISITS_CSV_URL,
@@ -114,12 +119,19 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
       );
     }
 
+    const syncedMeachatCount = periodRows.filter((r) => Boolean(r.phone) && r.meachat_status === 'synced').length;
+    const unsyncedMeachatCount = periodRows.filter((r) => Boolean(r.phone) && r.meachat_status !== 'synced').length;
+
     return jsonResponse({
       ok: true,
       period,
       totalInPeriod: periodRows.length,
       filteredCount: filtered.length,
-      summary: analytics.summary,
+      summary: {
+        ...analytics.summary,
+        syncedMeachatCount,
+        unsyncedMeachatCount,
+      },
       scorecard: analytics.scorecard,
       districtHeatmap: analytics.districtHeatmap,
       duplicates: analytics.duplicates,
@@ -132,7 +144,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
         hasCustomPin: Boolean((r.mobile_pin || '').trim()),
         dailyTarget: Number(r.daily_target || 10),
       })),
-      hasMeachatToken: Boolean((env.MEACHAT_WEBHOOK_URL || env.MEACHAT_API_TOKEN || '').trim()),
+      hasMeachatToken: isMeachatAutoSyncConfigured(env),
       items: filtered.map(serializeVisit),
     });
   } catch (err) {
@@ -242,7 +254,31 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       return jsonResponse({ ok: true, ...result, message: `تم استيراد ${result.imported} زيارة.` });
     }
 
-    // 4) Send / Tag Lead to MeaChat (or prepare prefilled WhatsApp link)
+    // 3B) Bulk sync all unsynced phone leads to MeaChat (with Tags + 6 Custom Fields for broadcast)
+    if (body.action === 'sync_all_meachat') {
+      const batchRes = await syncUnsyncedVisitsBatch(db, env, 15);
+      if (batchRes.ipBlocked) {
+        return jsonResponse(
+          {
+            ok: false,
+            error: 'MEACHAT_IP_BLOCKED',
+            ...batchRes,
+            message: batchRes.lastError || 'ميشات حظر الاتصال بسبب قائمة الـ IP البيضاء.',
+          },
+          502
+        );
+      }
+      return jsonResponse({
+        ok: true,
+        ...batchRes,
+        message:
+          batchRes.synced > 0
+            ? `تم ترحيل ${batchRes.synced} عميل لميشات بالوسوم والحقول (متبقي ${batchRes.remaining}).`
+            : batchRes.lastError || 'كل العملاء الذين لديهم أرقام جوال مُرحّلون بالفعل في ميشات ✅',
+      });
+    }
+
+    // 4) Send / Tag Lead to MeaChat (Subscriber + Tags + 6 Custom Fields + WhatsApp link)
     if (body.action === 'send_meachat') {
       const visitId = String(body.visitId || '').trim();
       if (!visitId) {
@@ -262,53 +298,34 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         (body.message || '').trim() ||
         `السلام عليكم ورحمة الله، حياكم الله في ${visit.shop_name}.\nتشرفت بزيارتكم اليوم من شركة المربع الفضي للتعبئة والتغليف (أكواب، بوكسات، أكياس بطباعة شعاركم).\nتقدرون تتصفحون الكتالوج والأسعار مباشرة من هنا:\n${catalogLink}\nحاضرين لأي تسعيرة أو عينة!`;
 
-      let deliveredViaWebhook = false;
-      const webhookUrl = (env.MEACHAT_WEBHOOK_URL || '').trim();
-      if (webhookUrl) {
-        try {
-          const resp = await fetch(webhookUrl, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              ...(env.MEACHAT_API_TOKEN ? { Authorization: `Bearer ${env.MEACHAT_API_TOKEN}` } : {}),
-            },
-            body: JSON.stringify({
-              phone: visit.phone,
-              name: visit.contact_name || visit.shop_name,
-              shop_name: visit.shop_name,
-              district: visit.district,
-              rep_slug: visit.rep_slug,
-              rep_name: visit.rep_name,
-              label,
-              message: defaultMsg,
-              catalog_url: catalogLink,
-            }),
-          });
-          deliveredViaWebhook = resp.ok;
-        } catch {
-          deliveredViaWebhook = false;
-        }
+      const mc = await syncVisitToMeachat(visit, env, db);
+      const whatsappUrl = `https://wa.me/${encodeURIComponent(visit.phone)}?text=${encodeURIComponent(defaultMsg)}`;
+
+      if (mc.ok) {
+        return jsonResponse({
+          ok: true,
+          deliveredViaWebhook: true,
+          meachatStatus: 'synced',
+          label,
+          tags: mc.tags,
+          customFields: mc.customFields,
+          whatsappUrl,
+          message: `تم ترحيل «${visit.shop_name}» إلى ميشات تلقائياً بالوسوم (${mc.tags.join('، ')}) والـ 6 حقول المخصصة للبث ✅`,
+        });
       }
 
-      const nowStr = getRiyadhNowString();
-      const nextStatus = deliveredViaWebhook ? 'synced' : 'sent';
-      await db
-        .prepare(
-          `UPDATE rep_visits SET meachat_status = ?, meachat_label = ?, meachat_synced_at = ?, updated_at = datetime('now') WHERE id = ?`
-        )
-        .bind(nextStatus, label, nowStr, visitId)
-        .run();
-
-      const whatsappUrl = `https://wa.me/${encodeURIComponent(visit.phone)}?text=${encodeURIComponent(defaultMsg)}`;
+      // If MeaChat API wasn't reachable (e.g. IP whitelist), still return whatsappUrl + clear explanation
       return jsonResponse({
         ok: true,
-        deliveredViaWebhook,
-        meachatStatus: nextStatus,
+        deliveredViaWebhook: false,
+        ipBlocked: Boolean(mc.ipBlocked),
+        meachatError: mc.error || '',
+        meachatStatus: mc.status === 'error' ? 'error' : 'sent',
         label,
         whatsappUrl,
-        message: deliveredViaWebhook
-          ? `تم ترحيل العميل إلى ميشات بالوسم (${label}) بنجاح.`
-          : `تم تجهيز رسالة المتابعة وتسجيلها بالوسم (${label}) — افتح واتساب للإرسال.`,
+        message: mc.error
+          ? `${mc.error} (تم تجهيز رابط واتساب المباشر مؤقتاً).`
+          : `تم تجهيز رسالة المتابعة بالوسم (${label}) — افتح واتساب للإرسال.`,
       });
     }
 
@@ -367,11 +384,25 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       )
       .run();
 
-    const created = await db.prepare('SELECT * FROM rep_visits WHERE id = ?').bind(id).first<RepVisitRow>();
+    let created = await db.prepare('SELECT * FROM rep_visits WHERE id = ?').bind(id).first<RepVisitRow>();
+    let meachatSynced = false;
+    if (created && created.phone && isMeachatAutoSyncConfigured(env)) {
+      const mc = await syncVisitToMeachat(created, env, db);
+      meachatSynced = mc.ok;
+      if (mc.ok) {
+        created = (await db.prepare('SELECT * FROM rep_visits WHERE id = ?').bind(id).first<RepVisitRow>()) || created;
+      }
+    }
     return jsonResponse({
       ok: true,
+      meachatSynced,
       item: created ? serializeVisit(created) : null,
-      message: stage === 'assigned' ? 'تم إسناد مهمة الزيارة لشاشة المندوب بنجاح!' : 'تم تسجيل الزيارة بنجاح!',
+      message:
+        stage === 'assigned'
+          ? 'تم إسناد مهمة الزيارة لشاشة المندوب بنجاح!'
+          : meachatSynced
+            ? 'تم تسجيل الزيارة وترحيلها تلقائياً إلى ميشات بالوسوم والحقول ✅'
+            : 'تم تسجيل الزيارة بنجاح!',
     });
   } catch (err) {
     return jsonResponse(
@@ -474,8 +505,16 @@ export async function onRequestPatch(context: PagesContext): Promise<Response> {
     params.push(id);
     await db.prepare(`UPDATE rep_visits SET ${sets.join(', ')} WHERE id = ?`).bind(...params).run();
 
-    const updated = await db.prepare('SELECT * FROM rep_visits WHERE id = ?').bind(id).first<RepVisitRow>();
-    return jsonResponse({ ok: true, item: updated ? serializeVisit(updated) : null });
+    let updated = await db.prepare('SELECT * FROM rep_visits WHERE id = ?').bind(id).first<RepVisitRow>();
+    let meachatSynced = false;
+    if (updated && updated.phone && isMeachatAutoSyncConfigured(env)) {
+      const mc = await syncVisitToMeachat(updated, env, db);
+      meachatSynced = mc.ok;
+      if (mc.ok) {
+        updated = (await db.prepare('SELECT * FROM rep_visits WHERE id = ?').bind(id).first<RepVisitRow>()) || updated;
+      }
+    }
+    return jsonResponse({ ok: true, meachatSynced, item: updated ? serializeVisit(updated) : null });
   } catch (err) {
     return jsonResponse(
       { ok: false, error: 'DB_ERROR', message: err instanceof Error ? err.message : 'Database error' },

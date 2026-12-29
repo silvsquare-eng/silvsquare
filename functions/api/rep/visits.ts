@@ -1,4 +1,5 @@
 import { ensureD1Schema, getDb, jsonResponse, type PagesContext } from '../../_lib/d1';
+import { isMeachatAutoSyncConfigured, syncVisitToMeachat } from '../../_lib/meachat';
 import {
   computeCrmAnalytics,
   extractPhoneAndContact,
@@ -206,11 +207,22 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       )
       .run();
 
-    const created = await db.prepare('SELECT * FROM rep_visits WHERE id = ?').bind(id).first<RepVisitRow>();
+    let created = await db.prepare('SELECT * FROM rep_visits WHERE id = ?').bind(id).first<RepVisitRow>();
+    let meachatSynced = false;
+    if (created && created.phone && isMeachatAutoSyncConfigured(env)) {
+      const mc = await syncVisitToMeachat(created, env, db);
+      meachatSynced = mc.ok;
+      if (mc.ok) {
+        created = (await db.prepare('SELECT * FROM rep_visits WHERE id = ?').bind(id).first<RepVisitRow>()) || created;
+      }
+    }
     return jsonResponse({
       ok: true,
+      meachatSynced,
       item: created ? serializeRepVisit(created) : null,
-      message: 'تم تسجيل الزيارة وحفظها فوراً في النظام ✅',
+      message: meachatSynced
+        ? 'تم تسجيل الزيارة وترحيلها تلقائياً لميشات بالوسوم والحقول ✅'
+        : 'تم تسجيل الزيارة وحفظها فوراً في النظام ✅',
     });
   } catch (err) {
     return jsonResponse(
@@ -312,8 +324,16 @@ export async function onRequestPatch(context: PagesContext): Promise<Response> {
     params.push(id);
     await db.prepare(`UPDATE rep_visits SET ${sets.join(', ')} WHERE id = ?`).bind(...params).run();
 
-    const updated = await db.prepare('SELECT * FROM rep_visits WHERE id = ?').bind(id).first<RepVisitRow>();
-    return jsonResponse({ ok: true, item: updated ? serializeRepVisit(updated) : null });
+    let updated = await db.prepare('SELECT * FROM rep_visits WHERE id = ?').bind(id).first<RepVisitRow>();
+    let meachatSynced = false;
+    if (updated && updated.phone && isMeachatAutoSyncConfigured(env)) {
+      const mc = await syncVisitToMeachat(updated, env, db);
+      meachatSynced = mc.ok;
+      if (mc.ok) {
+        updated = (await db.prepare('SELECT * FROM rep_visits WHERE id = ?').bind(id).first<RepVisitRow>()) || updated;
+      }
+    }
+    return jsonResponse({ ok: true, meachatSynced, item: updated ? serializeRepVisit(updated) : null });
   } catch (err) {
     return jsonResponse(
       { ok: false, error: 'DB_ERROR', message: err instanceof Error ? err.message : 'تعذّر تحديث الزيارة.' },
