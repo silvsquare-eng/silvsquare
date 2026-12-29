@@ -305,19 +305,26 @@ export async function syncVisitToMeachat(
           }
         );
         if (!assignLabelsRes.ok) {
-          await db
-            .prepare(`UPDATE rep_visits SET meachat_status = 'error', updated_at = datetime('now') WHERE id = ?`)
-            .bind(visit.id)
-            .run();
-          return {
-            ok: false,
-            status: 'error',
-            mode: 'api_v2',
-            tags,
-            customFields,
-            error: assignLabelsRes.error,
-            ipBlocked: assignLabelsRes.ipBlocked,
-          };
+          const lbErr = (assignLabelsRes.error || '').toLowerCase();
+          const alreadyTagged =
+            lbErr.includes('لم يتم العثور على تصنيفات') ||
+            lbErr.includes('no label') ||
+            lbErr.includes('already');
+          if (!alreadyTagged) {
+            await db
+              .prepare(`UPDATE rep_visits SET meachat_status = 'error', updated_at = datetime('now') WHERE id = ?`)
+              .bind(visit.id)
+              .run();
+            return {
+              ok: false,
+              status: 'error',
+              mode: 'api_v2',
+              tags,
+              customFields,
+              error: assignLabelsRes.error,
+              ipBlocked: assignLabelsRes.ipBlocked,
+            };
+          }
         }
       }
 
