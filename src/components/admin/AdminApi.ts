@@ -323,6 +323,64 @@ export interface MarketingHubResponse {
   };
 }
 
+export interface MeachatInboxMessage {
+  id: number;
+  sender: 'user' | 'bot' | 'agent';
+  agentName: string;
+  type: 'text' | 'image' | 'video' | 'audio' | 'document' | 'interactive' | 'other';
+  text: string;
+  mediaUrl: string;
+  time: string;
+  timeRiyadh: string;
+}
+
+export interface MeachatInboxItem {
+  subscriberId: number;
+  subscriberKey: string;
+  phone: string;
+  name: string;
+  unseenCount: number;
+  lastMessageTime: string;
+  lastMessageTimeRiyadh: string;
+  isToday: boolean;
+  labels: string[];
+  botEnabled: boolean;
+  aiEnabled: boolean;
+  assignedAgentId: string;
+  awaitingReply: boolean | null;
+  lastMessage: {
+    sender: 'user' | 'bot' | 'agent';
+    type: MeachatInboxMessage['type'];
+    text: string;
+    mediaUrl: string;
+    timeRiyadh: string;
+  } | null;
+  meachatUrl: string;
+  whatsappUrl: string;
+}
+
+export interface MeachatInboxResponse {
+  ok: boolean;
+  configured?: boolean;
+  syncedAt?: string;
+  message?: string;
+  summary?: {
+    scannedCount: number;
+    unreadChats: number;
+    totalUnseenMessages: number;
+    awaitingReplyCount: number;
+    activeTodayUnread: number;
+    previewedCount: number;
+  };
+  items?: MeachatInboxItem[];
+}
+
+export interface MeachatThreadResponse {
+  ok: boolean;
+  phone: string;
+  messages: MeachatInboxMessage[];
+}
+
 export interface R2MediaItem {
   key: string;
   filename: string;

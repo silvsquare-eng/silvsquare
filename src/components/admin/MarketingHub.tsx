@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   BarChart3,
+  Bot,
   Check,
+  CheckCheck,
   CheckCircle2,
   Clock,
   Copy,
@@ -15,9 +17,12 @@ import {
   Link2,
   Loader2,
   MapPin,
+  MessageCircle,
+  Phone,
   Plus,
   RefreshCw,
   Search,
+  Send,
   Share2,
   Sparkles,
   Star,
@@ -48,9 +53,13 @@ import {
   type MarketingReportItem,
   type MarketingReportStatus,
   type MarketingReportType,
+  type MeachatInboxItem,
+  type MeachatInboxMessage,
+  type MeachatInboxResponse,
+  type MeachatThreadResponse,
 } from './AdminApi';
 
-type SubTab = 'reports' | 'studio' | 'channels' | 'google';
+type SubTab = 'reports' | 'studio' | 'channels' | 'google' | 'inbox';
 
 const CONTENT_TYPE_LABELS: Record<MarketingContentType, string> = {
   reel: 'ريلز / فيديو',
@@ -121,6 +130,18 @@ export function MarketingHub({
   const [loading, setLoading] = useState(true);
   const [copiedId, setCopiedId] = useState('');
 
+  // MeaChat Unread Inbox state
+  const [inbox, setInbox] = useState<MeachatInboxResponse | null>(null);
+  const [inboxLoading, setInboxLoading] = useState(false);
+  const [inboxFilter, setInboxFilter] = useState<'all' | 'awaiting' | 'today'>('all');
+  const [inboxSearch, setInboxSearch] = useState('');
+  const [activeChat, setActiveChat] = useState<MeachatInboxItem | null>(null);
+  const [chatMessages, setChatMessages] = useState<MeachatInboxMessage[]>([]);
+  const [chatLoading, setChatLoading] = useState(false);
+  const [replyText, setReplyText] = useState('');
+  const [replySending, setReplySending] = useState(false);
+  const [markingPhone, setMarkingPhone] = useState('');
+
   // Studio filters
   const [studioUploadFilter, setStudioUploadFilter] = useState<'all' | 'pending' | 'uploaded' | 'approval'>('all');
   const [studioChannelFilter, setStudioChannelFilter] = useState('all');
@@ -188,6 +209,22 @@ export function MarketingHub({
   const [gNotes, setGNotes] = useState('');
   const [gSaving, setGSaving] = useState(false);
 
+  const loadInbox = useCallback(async () => {
+    setInboxLoading(true);
+    try {
+      const res = await adminFetch<MeachatInboxResponse>('/api/admin/meachat-inbox?limit=100&preview=16');
+      setInbox(res);
+    } catch (err) {
+      setInbox({
+        ok: false,
+        configured: true,
+        message: err instanceof Error ? err.message : 'تعذّر جلب المحادثات من ميشات.',
+      });
+    } finally {
+      setInboxLoading(false);
+    }
+  }, []);
+
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
@@ -202,7 +239,114 @@ export function MarketingHub({
 
   useEffect(() => {
     void loadData();
-  }, [loadData]);
+    void loadInbox();
+  }, [loadData, loadInbox]);
+
+  const openChatPreview = async (item: MeachatInboxItem) => {
+    setActiveChat(item);
+    setChatMessages([]);
+    setReplyText('');
+    setChatLoading(true);
+    try {
+      const res = await adminFetch<MeachatThreadResponse>(
+        `/api/admin/meachat-inbox?phone=${encodeURIComponent(item.phone)}&limit=20`
+      );
+      setChatMessages(res.messages || []);
+    } catch (err) {
+      onToast('error', err instanceof Error ? err.message : 'تعذّر تحميل رسائل المحادثة.');
+    } finally {
+      setChatLoading(false);
+    }
+  };
+
+  const handleMarkResolved = async (phone: string) => {
+    setMarkingPhone(phone);
+    try {
+      const res = await adminFetch<{ ok: boolean; message?: string }>('/api/admin/meachat-inbox', {
+        method: 'POST',
+        body: JSON.stringify({ action: 'mark_resolved', phone }),
+      });
+      onToast('success', res.message || 'تم تحديد المحادثة كمحلولة ✅');
+      setInbox((prev) => {
+        if (!prev?.items) return prev;
+        const nextItems = prev.items.filter((i) => i.phone !== phone);
+        return {
+          ...prev,
+          items: nextItems,
+          summary: prev.summary
+            ? {
+                ...prev.summary,
+                unreadChats: nextItems.length,
+                awaitingReplyCount: nextItems.filter((i) => i.awaitingReply === true).length,
+                activeTodayUnread: nextItems.filter((i) => i.isToday).length,
+              }
+            : prev.summary,
+        };
+      });
+      if (activeChat?.phone === phone) setActiveChat(null);
+    } catch (err) {
+      onToast('error', err instanceof Error ? err.message : 'تعذّر تحديث حالة المحادثة.');
+    } finally {
+      setMarkingPhone('');
+    }
+  };
+
+  const handleSendQuickReply = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeChat || !replyText.trim()) return;
+    setReplySending(true);
+    try {
+      const textToSend = replyText.trim();
+      const res = await adminFetch<{ ok: boolean; message?: string }>('/api/admin/meachat-inbox', {
+        method: 'POST',
+        body: JSON.stringify({ action: 'reply', phone: activeChat.phone, message: textToSend }),
+      });
+      onToast('success', res.message || 'تم إرسال الرد عبر واتساب ميشات ✅');
+      setReplyText('');
+      setChatMessages((prev) => [
+        ...prev,
+        {
+          id: Date.now(),
+          sender: 'agent',
+          agentName: 'الإدارة',
+          type: 'text',
+          text: textToSend,
+          mediaUrl: '',
+          time: new Date().toISOString(),
+          timeRiyadh: new Date(Date.now() + 3 * 3600 * 1000).toISOString().replace('T', ' ').slice(0, 16),
+        },
+      ]);
+      setInbox((prev) => {
+        if (!prev?.items) return prev;
+        const nextItems = prev.items.map((it) =>
+          it.phone === activeChat.phone
+            ? {
+                ...it,
+                awaitingReply: false,
+                lastMessage: {
+                  sender: 'agent' as const,
+                  type: 'text' as const,
+                  text: textToSend,
+                  mediaUrl: '',
+                  timeRiyadh: new Date(Date.now() + 3 * 3600 * 1000).toISOString().replace('T', ' ').slice(0, 16),
+                },
+              }
+            : it
+        );
+        return {
+          ...prev,
+          items: nextItems,
+          summary: prev.summary
+            ? { ...prev.summary, awaitingReplyCount: nextItems.filter((i) => i.awaitingReply === true).length }
+            : prev.summary,
+        };
+      });
+    } catch (err) {
+      onToast('error', err instanceof Error ? err.message : 'تعذّر إرسال الرد.');
+    } finally {
+      setReplySending(false);
+    }
+  };
 
   const channels = useMemo(() => data?.channels || [], [data]);
   const channelNameMap = useMemo(() => {
@@ -586,7 +730,25 @@ export function MarketingHub({
     );
   }, [data, reportTypeFilter]);
 
+  const filteredInbox = useMemo(() => {
+    return (inbox?.items || []).filter((item) => {
+      if (inboxFilter === 'awaiting' && item.awaitingReply !== true) return false;
+      if (inboxFilter === 'today' && !item.isToday) return false;
+      if (inboxSearch.trim()) {
+        const q = inboxSearch.trim().toLowerCase();
+        return (
+          item.name.toLowerCase().includes(q) ||
+          item.phone.includes(q) ||
+          item.labels.some((l) => l.toLowerCase().includes(q)) ||
+          (item.lastMessage?.text || '').toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [inbox, inboxFilter, inboxSearch]);
+
   const summary = data?.summary;
+  const inboxSummary = inbox?.summary;
   const gbp = data?.google.gbp;
   const ga4 = data?.google.ga4;
   const gsc = data?.google.gsc;
@@ -619,11 +781,14 @@ export function MarketingHub({
             </button>
             <button
               type="button"
-              onClick={() => void loadData()}
+              onClick={() => {
+                void loadData();
+                void loadInbox();
+              }}
               className="p-2 rounded-lg border border-[#E3E8EE] bg-white hover:bg-[#F7F9FC] text-[#596780]"
               title="تحديث"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`w-3.5 h-3.5 ${loading || inboxLoading ? 'animate-spin' : ''}`} />
             </button>
           </>
         }
@@ -640,7 +805,28 @@ export function MarketingHub({
       />
 
       {/* Executive Summary KPIs */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        <StripeMetricCard
+          label="محادثات غير مقروءة"
+          value={inboxLoading && !inboxSummary ? '...' : (inboxSummary?.unreadChats ?? 0)}
+          hint={
+            inboxLoading && !inboxSummary
+              ? 'جاري الجلب من ميشات...'
+              : inbox?.ok === false
+                ? 'تعذّر الاتصال بميشات'
+                : `${inboxSummary?.awaitingReplyCount ?? 0} بانتظار رد فوري • ${inboxSummary?.activeTodayUnread ?? 0} اليوم`
+          }
+          icon={MessageCircle}
+          tone={
+            (inboxSummary?.awaitingReplyCount ?? 0) > 0
+              ? 'danger'
+              : (inboxSummary?.unreadChats ?? 0) > 0
+                ? 'warning'
+                : 'success'
+          }
+          active={subTab === 'inbox'}
+          onClick={() => setSubTab('inbox')}
+        />
         <StripeMetricCard
           label="نشر القنوات (تم vs متبقي)"
           value={`${summary?.totalChannelPostsUploaded ?? 0} / ${(summary?.totalChannelPostsUploaded ?? 0) + (summary?.totalChannelPostsPending ?? 0)}`}
@@ -698,6 +884,7 @@ export function MarketingHub({
       <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-white border border-[#E3E8EE] shadow-[0_1px_2px_rgba(10,37,64,0.03)]">
         {[
           { id: 'studio' as SubTab, label: 'استديو المحتوى (المرفوع والمتبقي)', icon: Film, badge: summary?.contentHasPending },
+          { id: 'inbox' as SubTab, label: 'المحادثات غير المقروءة (ميشات)', icon: MessageCircle, badge: inboxSummary?.unreadChats ?? 0 },
           { id: 'reports' as SubTab, label: 'النشاط والتقارير والنتائج', icon: BarChart3, badge: summary?.actionReportsCount },
           { id: 'channels' as SubTab, label: 'القنوات (الأفاتار / البايو / الكابشن)', icon: Share2, badge: 0 },
           { id: 'google' as SubTab, label: 'قوقل (الأعمال / الإحصائيات / البحث)', icon: Globe, badge: 0 },
@@ -1514,6 +1701,377 @@ export function MarketingHub({
           </div>
         </div>
       )}
+
+      {/* ===================== SUB-TAB 5: UNREAD MEACHAT CONVERSATIONS ===================== */}
+      {subTab === 'inbox' && (
+        <div className="space-y-4">
+          {/* Inbox Filter & Action Bar */}
+          <div className="bg-white rounded-xl border border-[#E3E8EE] p-3.5 flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1 p-1 rounded-lg bg-[#F7F9FC] border border-[#E3E8EE]">
+                {[
+                  { id: 'all' as const, label: `📩 كل غير المقروءة (${inboxSummary?.unreadChats ?? 0})` },
+                  { id: 'awaiting' as const, label: `🔥 بانتظار الرد (${inboxSummary?.awaitingReplyCount ?? 0})` },
+                  { id: 'today' as const, label: `📅 اليوم (${inboxSummary?.activeTodayUnread ?? 0})` },
+                ].map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setInboxFilter(f.id)}
+                    className={`px-2.5 py-1.5 rounded-md text-[11px] font-bold transition-colors ${
+                      inboxFilter === f.id
+                        ? 'bg-[#0A2540] text-white'
+                        : 'text-[#475569] hover:text-[#0A2540]'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="relative min-w-[200px]">
+                <Search className="w-3.5 h-3.5 text-[#94A3B8] absolute right-2.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={inboxSearch}
+                  onChange={(e) => setInboxSearch(e.target.value)}
+                  placeholder="بحث بالاسم أو الرقم أو نص الرسالة..."
+                  className="w-full rounded-lg border border-[#E3E8EE] bg-[#F7F9FC] pr-8 pl-3 py-1.5 text-xs focus:bg-white focus:outline-none focus:border-[#E86011]"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {inbox?.syncedAt && (
+                <span className="text-[11px] text-[#697386] hidden sm:inline">
+                  آخر تحديث: <span dir="ltr" className="font-mono">{inbox.syncedAt}</span>
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => void loadInbox()}
+                disabled={inboxLoading}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E3E8EE] bg-white hover:bg-[#F7F9FC] text-xs font-bold text-[#0A2540]"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${inboxLoading ? 'animate-spin' : ''}`} />
+                تحديث من ميشات
+              </button>
+              <a
+                href="https://app.meachat.com/all/livechat?from_media=whatsapp"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0A2540] hover:bg-[#173A5E] text-white text-xs font-bold"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                فتح صندوق الوارد
+              </a>
+            </div>
+          </div>
+
+          {/* Info banner when error or loading */}
+          {inboxLoading && !inbox && (
+            <div className="bg-white rounded-xl border border-[#E3E8EE] p-10 text-center text-xs text-[#596780] flex flex-col items-center gap-2">
+              <Loader2 className="w-5 h-5 animate-spin text-[#E86011]" />
+              جاري جلب المحادثات غير المقروءة ومعاينة آخر الرسائل من ميشات...
+            </div>
+          )}
+
+          {!inboxLoading && inbox && inbox.ok === false && (
+            <div className="bg-[#FEF2F2] border border-[#FECACA] rounded-xl p-4 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 text-xs text-[#991B1B]">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>{inbox.message || 'تعذّر جلب المحادثات غير المقروءة من ميشات.'}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => void loadInbox()}
+                className="px-3 py-1.5 rounded-lg bg-white border border-[#FECACA] text-[#991B1B] text-xs font-bold hover:bg-[#FFF5F5]"
+              >
+                إعادة المحاولة
+              </button>
+            </div>
+          )}
+
+          {/* Unread Conversations Grid */}
+          {inbox?.ok && filteredInbox.length === 0 && (
+            <div className="bg-white rounded-xl border border-[#E3E8EE] p-10 text-center space-y-2">
+              <CheckCircle2 className="w-8 h-8 text-[#0E9F6E] mx-auto" />
+              <p className="text-sm font-bold text-[#0A2540]">لا توجد محادثات غير مقروءة ضمن هذا الفلتر 🎉</p>
+              <p className="text-xs text-[#596780]">تم فحص أحدث {inboxSummary?.scannedCount ?? 100} محادثة نشطة في ميشات.</p>
+            </div>
+          )}
+
+          {inbox?.ok && filteredInbox.length > 0 && (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+              {filteredInbox.map((chat) => (
+                <div
+                  key={chat.subscriberKey}
+                  className={`bg-white rounded-xl border p-4 transition-all hover:shadow-sm flex flex-col justify-between gap-3 ${
+                    chat.awaitingReply === true
+                      ? 'border-[#FCA5A5] bg-gradient-to-l from-[#FFFBFB] to-white'
+                      : 'border-[#E3E8EE]'
+                  }`}
+                >
+                  <div className="space-y-2.5">
+                    {/* Header row */}
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h3 className="text-sm font-bold text-[#0A2540] truncate max-w-[230px]" title={chat.name}>
+                            {chat.name}
+                          </h3>
+                          {chat.awaitingReply === true ? (
+                            <StripeBadge tone="danger">🔥 بانتظار الرد</StripeBadge>
+                          ) : chat.awaitingReply === false ? (
+                            <StripeBadge tone="success">✅ تم الرد</StripeBadge>
+                          ) : (
+                            <StripeBadge tone="warning">📩 غير مقروءة</StripeBadge>
+                          )}
+                          {chat.isToday && <StripeBadge tone="accent">اليوم</StripeBadge>}
+                        </div>
+                        <div className="flex items-center gap-2 mt-1 text-[11px] text-[#596780]">
+                          <span dir="ltr" className="font-mono font-semibold text-[#334155]">
+                            +{chat.phone}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => void handleCopy(chat.phone, `phone-${chat.phone}`, 'رقم الجوال')}
+                            className="text-[#94A3B8] hover:text-[#0A2540]"
+                            title="نسخ الرقم"
+                          >
+                            {copiedId === `phone-${chat.phone}` ? (
+                              <Check className="w-3 h-3 text-[#0E9F6E]" />
+                            ) : (
+                              <Copy className="w-3 h-3" />
+                            )}
+                          </button>
+                          <span>•</span>
+                          <span dir="ltr" className="font-mono text-[10px]">
+                            {chat.lastMessageTimeRiyadh || chat.lastMessageTime}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="shrink-0 flex flex-col items-end gap-1">
+                        <span className="inline-flex items-center justify-center min-w-[28px] px-2 py-0.5 rounded-full bg-[#DC2626] text-white text-[11px] font-black tabular-nums">
+                          {chat.unseenCount}
+                        </span>
+                        <span className="text-[10px] text-[#697386]">غير مقروء</span>
+                      </div>
+                    </div>
+
+                    {/* Last message preview */}
+                    {chat.lastMessage ? (
+                      <div
+                        className={`rounded-lg p-2.5 text-xs leading-relaxed border flex items-start gap-2.5 ${
+                          chat.lastMessage.sender === 'user'
+                            ? 'bg-[#FFF7ED] border-[#FED7AA] text-[#7C2D12]'
+                            : 'bg-[#F8FAFC] border-[#E2E8F0] text-[#334155]'
+                        }`}
+                      >
+                        {chat.lastMessage.mediaUrl && chat.lastMessage.type === 'image' && (
+                          <img
+                            src={chat.lastMessage.mediaUrl}
+                            alt="مرفق"
+                            className="w-10 h-10 rounded-md object-cover border border-black/10 shrink-0"
+                          />
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <span className="text-[10px] font-bold block mb-0.5 opacity-80">
+                            {chat.lastMessage.sender === 'user' ? 'آخر رسالة من العميل:' : 'آخر رد من المربع الفضي:'}
+                          </span>
+                          <p className="line-clamp-2 break-words">{chat.lastMessage.text || 'رسالة'}</p>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="rounded-lg p-2.5 bg-[#F8FAFC] border border-[#E2E8F0] text-[11px] text-[#64748B]">
+                        اضغط «معاينة ورد» لقراءة أحدث رسائل هذه المحادثة مباشرة.
+                      </div>
+                    )}
+
+                    {/* Labels & Bot status */}
+                    {(chat.labels.length > 0 || chat.aiEnabled) && (
+                      <div className="flex flex-wrap items-center gap-1">
+                        {chat.labels.slice(0, 5).map((lbl) => (
+                          <span
+                            key={lbl}
+                            className="px-2 py-0.5 rounded-md bg-[#F1F5F9] border border-[#E2E8F0] text-[10px] font-semibold text-[#475569]"
+                          >
+                            #{lbl}
+                          </span>
+                        ))}
+                        {chat.aiEnabled && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#ECFDF5] border border-[#A7F3D0] text-[10px] font-semibold text-[#047857]">
+                            <Bot className="w-2.5 h-2.5" /> AI نشط
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Quick Actions */}
+                  <div className="pt-2.5 border-t border-[#F1F5F9] flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => void openChatPreview(chat)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#E86011] hover:bg-[#D5520A] text-white text-[11px] font-bold"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      معاينة ورد
+                    </button>
+                    <a
+                      href={chat.meachatUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#E3E8EE] bg-white hover:bg-[#F7F9FC] text-[11px] font-bold text-[#0A2540]"
+                    >
+                      <ExternalLink className="w-3 h-3" />
+                      ميشات
+                    </a>
+                    <a
+                      href={chat.whatsappUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] hover:bg-[#DCFCE7] text-[11px] font-bold text-[#15803D]"
+                    >
+                      <Phone className="w-3 h-3" />
+                      واتساب
+                    </a>
+                    <button
+                      type="button"
+                      disabled={markingPhone === chat.phone}
+                      onClick={() => void handleMarkResolved(chat.phone)}
+                      className="ms-auto inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#E3E8EE] bg-white hover:bg-[#ECFDF5] hover:border-[#A7F3D0] hover:text-[#047857] text-[11px] font-bold text-[#475569]"
+                      title="تحديد المحادثة كمحلولة في ميشات"
+                    >
+                      {markingPhone === chat.phone ? (
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                      ) : (
+                        <CheckCheck className="w-3.5 h-3.5" />
+                      )}
+                      محلولة
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ===================== DRAWER: LIVE CHAT PREVIEW & QUICK REPLY ===================== */}
+      <StripeDrawer
+        open={Boolean(activeChat)}
+        onClose={() => setActiveChat(null)}
+        title={activeChat ? activeChat.name : 'معاينة المحادثة'}
+        subtitle={
+          activeChat
+            ? `+${activeChat.phone} • ${activeChat.unseenCount} رسالة غير مقروءة`
+            : undefined
+        }
+        footer={
+          activeChat ? (
+            <form onSubmit={handleSendQuickReply} className="w-full space-y-2">
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={replyText}
+                  onChange={(e) => setReplyText(e.target.value)}
+                  placeholder="اكتب رداً سريعاً للعميل عبر واتساب ميشات..."
+                  className="flex-1 rounded-lg border border-[#E3E8EE] px-3 py-2 text-xs focus:outline-none focus:border-[#E86011]"
+                />
+                <button
+                  type="submit"
+                  disabled={replySending || !replyText.trim()}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#E86011] hover:bg-[#D5520A] disabled:opacity-50 text-white text-xs font-bold shrink-0"
+                >
+                  {replySending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+                  إرسال
+                </button>
+              </div>
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <a
+                  href={activeChat.meachatUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-[#0A2540] font-bold hover:underline"
+                >
+                  <ExternalLink className="w-3 h-3" />
+                  فتح المحادثة الكاملة في ميشات
+                </a>
+                <button
+                  type="button"
+                  disabled={markingPhone === activeChat.phone}
+                  onClick={() => void handleMarkResolved(activeChat.phone)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#ECFDF5] border border-[#A7F3D0] text-[#047857] font-bold"
+                >
+                  <CheckCheck className="w-3.5 h-3.5" />
+                  تحديد كمحلولة ✅
+                </button>
+              </div>
+            </form>
+          ) : undefined
+        }
+      >
+        {chatLoading ? (
+          <div className="py-12 text-center text-xs text-[#596780] flex flex-col items-center gap-2">
+            <Loader2 className="w-5 h-5 animate-spin text-[#E86011]" />
+            جاري تحميل المحادثة من ميشات...
+          </div>
+        ) : chatMessages.length === 0 ? (
+          <div className="py-12 text-center text-xs text-[#596780]">لا توجد رسائل حديثة للعرض.</div>
+        ) : (
+          <div className="space-y-2.5">
+            {chatMessages.map((m) => {
+              const isUser = m.sender === 'user';
+              return (
+                <div key={m.id} className={`flex flex-col ${isUser ? 'items-start' : 'items-end'}`}>
+                  <div
+                    className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed space-y-1.5 ${
+                      isUser
+                        ? 'bg-[#F1F5F9] text-[#0F172A] rounded-tr-sm'
+                        : 'bg-[#0A2540] text-white rounded-tl-sm'
+                    }`}
+                  >
+                    {m.mediaUrl && m.type === 'image' && (
+                      <a href={m.mediaUrl} target="_blank" rel="noopener noreferrer" className="block">
+                        <img
+                          src={m.mediaUrl}
+                          alt="صورة العميل"
+                          className="rounded-lg max-h-56 object-contain bg-black/5"
+                        />
+                      </a>
+                    )}
+                    {m.mediaUrl && m.type !== 'image' && (
+                      <a
+                        href={m.mediaUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 underline text-[11px]"
+                      >
+                        <ExternalLink className="w-3 h-3" />
+                        فتح المرفق
+                      </a>
+                    )}
+                    <p className="whitespace-pre-wrap break-words">{m.text}</p>
+                    <div
+                      className={`text-[10px] flex items-center gap-1.5 ${
+                        isUser ? 'text-[#64748B]' : 'text-white/70'
+                      }`}
+                    >
+                      <span>{isUser ? 'العميل' : m.agentName || 'المربع الفضي'}</span>
+                      <span>•</span>
+                      <span dir="ltr" className="font-mono">
+                        {m.timeRiyadh || m.time}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </StripeDrawer>
 
       {/* ===================== MODAL: UPLOAD / EDIT STUDIO CONTENT ===================== */}
       <StripeModal
