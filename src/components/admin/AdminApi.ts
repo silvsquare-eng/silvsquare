@@ -210,6 +210,119 @@ export interface RepVisitsResponse {
   items: AdminRepVisit[];
 }
 
+export type MarketingChannelStatus = 'active' | 'needs_update' | 'paused' | 'planned';
+export type MarketingContentType =
+  | 'reel'
+  | 'post'
+  | 'carousel'
+  | 'story'
+  | 'short'
+  | 'ad'
+  | 'broadcast'
+  | 'gbp_update';
+export type MarketingApprovalStatus = 'draft' | 'pending' | 'approved' | 'revision';
+export type ChannelPublishState = 'uploaded' | 'pending' | 'scheduled' | 'skipped';
+export type MarketingReportType = 'campaign' | 'weekly' | 'audit' | 'activity' | 'market_radar';
+export type MarketingReportStatus = 'published' | 'action_needed' | 'completed' | 'in_progress';
+
+export interface ChannelPublishEntry {
+  status: ChannelPublishState;
+  postUrl?: string;
+  publishedAt?: string;
+}
+
+export interface MarketingChannel {
+  id: string;
+  name: string;
+  platform: string;
+  handle: string;
+  profileUrl: string;
+  avatarUrl: string;
+  bio: string;
+  captionTemplate: string;
+  status: MarketingChannelStatus;
+  followersCount: number;
+  postsCount: number;
+  lastPostAt: string;
+  notes: string;
+  sortOrder: number;
+  updatedAt: string;
+}
+
+export interface MarketingContentItem {
+  id: string;
+  title: string;
+  campaignSlug: string;
+  contentType: MarketingContentType;
+  sku: string;
+  mediaUrl: string;
+  mediaType: 'image' | 'video';
+  thumbnailUrl: string;
+  caption: string;
+  hashtags: string;
+  utmUrl: string;
+  approvalStatus: MarketingApprovalStatus;
+  channelStatuses: Record<string, ChannelPublishEntry>;
+  uploadedChannelsCount: number;
+  pendingChannelsCount: number;
+  isFullyUploaded: boolean;
+  scheduledAt: string;
+  notes: string;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MarketingReportItem {
+  id: string;
+  title: string;
+  reportType: MarketingReportType;
+  periodLabel: string;
+  status: MarketingReportStatus;
+  summary: string;
+  highlights: Array<{ label: string; value: string; tone?: string }>;
+  bodyMd: string;
+  sourceFile: string;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MarketingGoogleSnapshot {
+  id: 'gbp' | 'ga4' | 'gsc';
+  title: string;
+  accountRef: string;
+  periodLabel: string;
+  metrics: Record<string, unknown>;
+  notes: string;
+  updatedAt: string;
+}
+
+export interface MarketingHubResponse {
+  ok: boolean;
+  summary: {
+    channelsCount: number;
+    activeChannelsCount: number;
+    totalFollowers: number;
+    contentTotal: number;
+    contentFullyUploaded: number;
+    contentHasPending: number;
+    totalChannelPostsUploaded: number;
+    totalChannelPostsPending: number;
+    awaitingApprovalCount: number;
+    reportsCount: number;
+    actionReportsCount: number;
+  };
+  channels: MarketingChannel[];
+  content: MarketingContentItem[];
+  reports: MarketingReportItem[];
+  google: {
+    gbp: MarketingGoogleSnapshot | null;
+    ga4: MarketingGoogleSnapshot | null;
+    gsc: MarketingGoogleSnapshot | null;
+  };
+}
+
 export interface R2MediaItem {
   key: string;
   filename: string;

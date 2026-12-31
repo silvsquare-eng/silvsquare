@@ -6,13 +6,17 @@ import {
   type R2Env,
 } from '../../_lib/r2';
 
-const MAX_UPLOAD_BYTES = 12 * 1024 * 1024; // 12 MB
+const MAX_IMAGE_BYTES = 12 * 1024 * 1024; // 12 MB
+const MAX_VIDEO_BYTES = 60 * 1024 * 1024; // 60 MB (Reels / TikTok / Shorts)
 const ALLOWED_MIME = new Set([
   'image/jpeg',
   'image/png',
   'image/webp',
   'image/gif',
   'image/avif',
+  'video/mp4',
+  'video/webm',
+  'video/quicktime',
 ]);
 
 export async function onRequestGet(context: PagesContext<R2Env>): Promise<Response> {
@@ -146,24 +150,26 @@ export async function onRequestPost(context: PagesContext<R2Env>): Promise<Respo
     }[] = [];
 
     for (const file of files.slice(0, 20)) {
-      if (file.size <= 0 || file.size > MAX_UPLOAD_BYTES) {
-        return jsonResponse(
-          {
-            ok: false,
-            error: 'FILE_TOO_LARGE',
-            message: `الملف ${file.name} أكبر من الحد المسموح (12 ميجا).`,
-          },
-          400
-        );
-      }
-
       const contentType = (file.type || 'image/jpeg').toLowerCase();
       if (contentType && !ALLOWED_MIME.has(contentType)) {
         return jsonResponse(
           {
             ok: false,
             error: 'INVALID_TYPE',
-            message: `نوع الملف غير مدعوم (${file.name}). يُسمح بالصور فقط (JPG, PNG, WebP, AVIF).`,
+            message: `نوع الملف غير مدعوم (${file.name}). يُسمح بالصور (JPG, PNG, WebP, AVIF) والفيديو (MP4, WebM, MOV) فقط.`,
+          },
+          400
+        );
+      }
+
+      const isVideo = contentType.startsWith('video/');
+      const maxBytes = isVideo ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES;
+      if (file.size <= 0 || file.size > maxBytes) {
+        return jsonResponse(
+          {
+            ok: false,
+            error: 'FILE_TOO_LARGE',
+            message: `الملف ${file.name} أكبر من الحد المسموح (${isVideo ? '60 ميجا للفيديو' : '12 ميجا للصور'}).`,
           },
           400
         );
