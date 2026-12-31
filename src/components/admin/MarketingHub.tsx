@@ -8,12 +8,14 @@ import {
   CheckCircle2,
   Clock,
   Copy,
+  Download,
   Edit3,
   ExternalLink,
   FileText,
   Film,
   Globe,
   Image as ImageIcon,
+  LayoutGrid,
   Link2,
   Loader2,
   MapPin,
@@ -26,6 +28,7 @@ import {
   Share2,
   Sparkles,
   Star,
+  Table2,
   Trash2,
   TrendingUp,
   Upload,
@@ -133,14 +136,25 @@ export function MarketingHub({
   // MeaChat Unread Inbox state
   const [inbox, setInbox] = useState<MeachatInboxResponse | null>(null);
   const [inboxLoading, setInboxLoading] = useState(false);
-  const [inboxFilter, setInboxFilter] = useState<'all' | 'awaiting' | 'today'>('all');
+  const [inboxFilter, setInboxFilter] = useState<'all' | 'awaiting' | 'today' | 'internal'>('all');
+  const [inboxReceiverFilter, setInboxReceiverFilter] = useState<string>('all');
+  const [inboxViewMode, setInboxViewMode] = useState<'cards' | 'table'>('cards');
+  const [inboxSortBy, setInboxSortBy] = useState<'newest' | 'awaiting' | 'unseen'>('newest');
   const [inboxSearch, setInboxSearch] = useState('');
   const [activeChat, setActiveChat] = useState<MeachatInboxItem | null>(null);
   const [chatMessages, setChatMessages] = useState<MeachatInboxMessage[]>([]);
   const [chatLoading, setChatLoading] = useState(false);
   const [replyText, setReplyText] = useState('');
   const [replySending, setReplySending] = useState(false);
-  const [markingPhone, setMarkingPhone] = useState('');
+  const [markingKey, setMarkingKey] = useState('');
+
+  // Inbox CSV Import Modal
+  const [importModalOpen, setImportModalOpen] = useState(false);
+  const [importReceiverId, setImportReceiverId] = useState('');
+  const [importLabels, setImportLabels] = useState('');
+  const [importCsvText, setImportCsvText] = useState('');
+  const [importRunning, setImportRunning] = useState(false);
+  const [importSummary, setImportSummary] = useState('');
 
   // Studio filters
   const [studioUploadFilter, setStudioUploadFilter] = useState<'all' | 'pending' | 'uploaded' | 'approval'>('all');
@@ -249,7 +263,7 @@ export function MarketingHub({
     setChatLoading(true);
     try {
       const res = await adminFetch<MeachatThreadResponse>(
-        `/api/admin/meachat-inbox?phone=${encodeURIComponent(item.phone)}&limit=20`
+        `/api/admin/meachat-inbox?phone=${encodeURIComponent(item.phone)}&phone_number_id=${encodeURIComponent(item.receiverPhoneNumberId)}&limit=20`
       );
       setChatMessages(res.messages || []);
     } catch (err) {
@@ -259,35 +273,53 @@ export function MarketingHub({
     }
   };
 
-  const handleMarkResolved = async (phone: string) => {
-    setMarkingPhone(phone);
+  const handleMarkResolved = async (item: MeachatInboxItem) => {
+    setMarkingKey(item.subscriberKey);
     try {
       const res = await adminFetch<{ ok: boolean; message?: string }>('/api/admin/meachat-inbox', {
         method: 'POST',
-        body: JSON.stringify({ action: 'mark_resolved', phone }),
+        body: JSON.stringify({
+          action: 'mark_resolved',
+          phone: item.phone,
+          phoneNumberId: item.receiverPhoneNumberId,
+        }),
       });
       onToast('success', res.message || 'تم تحديد المحادثة كمحلولة ✅');
       setInbox((prev) => {
         if (!prev?.items) return prev;
-        const nextItems = prev.items.filter((i) => i.phone !== phone);
+        const nextItems = prev.items.filter((i) => i.subscriberKey !== item.subscriberKey);
+        const nextCustomerItems = nextItems.filter((i) => !i.isInternal);
+        const nextInternalItems = nextItems.filter((i) => i.isInternal);
         return {
           ...prev,
           items: nextItems,
+          receivers: prev.receivers?.map((rec) =>
+            rec.phoneNumberId === item.receiverPhoneNumberId
+              ? {
+                  ...rec,
+                  unreadChats: nextCustomerItems.filter((i) => i.receiverPhoneNumberId === rec.phoneNumberId).length,
+                  awaitingReplyCount: nextCustomerItems.filter(
+                    (i) => i.receiverPhoneNumberId === rec.phoneNumberId && i.awaitingReply === true
+                  ).length,
+                }
+              : rec
+          ),
           summary: prev.summary
             ? {
                 ...prev.summary,
-                unreadChats: nextItems.length,
-                awaitingReplyCount: nextItems.filter((i) => i.awaitingReply === true).length,
-                activeTodayUnread: nextItems.filter((i) => i.isToday).length,
+                unreadChats: nextCustomerItems.length,
+                internalChatsCount: nextInternalItems.length,
+                awaitingReplyCount: nextCustomerItems.filter((i) => i.awaitingReply === true).length,
+                activeTodayUnread: nextCustomerItems.filter((i) => i.isToday).length,
               }
             : prev.summary,
         };
       });
-      if (activeChat?.phone === phone) setActiveChat(null);
+      if (activeChat?.subscriberKey === item.subscriberKey) setActiveChat(null);
     } catch (err) {
       onToast('error', err instanceof Error ? err.message : 'تعذّر تحديث حالة المحادثة.');
     } finally {
-      setMarkingPhone('');
+      setMarkingKey('');
     }
   };
 
@@ -299,7 +331,12 @@ export function MarketingHub({
       const textToSend = replyText.trim();
       const res = await adminFetch<{ ok: boolean; message?: string }>('/api/admin/meachat-inbox', {
         method: 'POST',
-        body: JSON.stringify({ action: 'reply', phone: activeChat.phone, message: textToSend }),
+        body: JSON.stringify({
+          action: 'reply',
+          phone: activeChat.phone,
+          phoneNumberId: activeChat.receiverPhoneNumberId,
+          message: textToSend,
+        }),
       });
       onToast('success', res.message || 'تم إرسال الرد عبر واتساب ميشات ✅');
       setReplyText('');
@@ -308,7 +345,7 @@ export function MarketingHub({
         {
           id: Date.now(),
           sender: 'agent',
-          agentName: 'الإدارة',
+          agentName: activeChat.receiverOwnerName || 'الإدارة',
           type: 'text',
           text: textToSend,
           mediaUrl: '',
@@ -319,7 +356,7 @@ export function MarketingHub({
       setInbox((prev) => {
         if (!prev?.items) return prev;
         const nextItems = prev.items.map((it) =>
-          it.phone === activeChat.phone
+          it.subscriberKey === activeChat.subscriberKey
             ? {
                 ...it,
                 awaitingReply: false,
@@ -337,7 +374,7 @@ export function MarketingHub({
           ...prev,
           items: nextItems,
           summary: prev.summary
-            ? { ...prev.summary, awaitingReplyCount: nextItems.filter((i) => i.awaitingReply === true).length }
+            ? { ...prev.summary, awaitingReplyCount: nextItems.filter((i) => !i.isInternal && i.awaitingReply === true).length }
             : prev.summary,
         };
       });
@@ -731,21 +768,216 @@ export function MarketingHub({
   }, [data, reportTypeFilter]);
 
   const filteredInbox = useMemo(() => {
-    return (inbox?.items || []).filter((item) => {
-      if (inboxFilter === 'awaiting' && item.awaitingReply !== true) return false;
-      if (inboxFilter === 'today' && !item.isToday) return false;
+    const list = (inbox?.items || []).filter((item) => {
+      // Internal management/rep chats are separated from customer unread counts and shown only under the 'internal' filter
+      if (inboxFilter === 'internal') {
+        if (!item.isInternal) return false;
+      } else {
+        if (item.isInternal) return false;
+        if (inboxFilter === 'awaiting' && item.awaitingReply !== true) return false;
+        if (inboxFilter === 'today' && !item.isToday) return false;
+      }
+      if (inboxReceiverFilter !== 'all' && item.receiverPhoneNumberId !== inboxReceiverFilter) return false;
       if (inboxSearch.trim()) {
         const q = inboxSearch.trim().toLowerCase();
         return (
           item.name.toLowerCase().includes(q) ||
           item.phone.includes(q) ||
+          (item.internalLabel || '').toLowerCase().includes(q) ||
+          item.receiverOwnerName.toLowerCase().includes(q) ||
+          item.receiverDisplayPhone.toLowerCase().includes(q) ||
+          item.receiverDigits.includes(q) ||
+          item.receiverBusinessName.toLowerCase().includes(q) ||
           item.labels.some((l) => l.toLowerCase().includes(q)) ||
           (item.lastMessage?.text || '').toLowerCase().includes(q)
         );
       }
       return true;
     });
-  }, [inbox, inboxFilter, inboxSearch]);
+
+    const sorted = [...list];
+    if (inboxSortBy === 'unseen') {
+      sorted.sort((a, b) => b.unseenCount - a.unseenCount || b.lastMessageTime.localeCompare(a.lastMessageTime));
+    } else if (inboxSortBy === 'awaiting') {
+      sorted.sort((a, b) => {
+        const sa = a.awaitingReply === true ? 2 : a.awaitingReply === null ? 1 : 0;
+        const sb = b.awaitingReply === true ? 2 : b.awaitingReply === null ? 1 : 0;
+        if (sb !== sa) return sb - sa;
+        return b.lastMessageTime.localeCompare(a.lastMessageTime);
+      });
+    } else {
+      sorted.sort((a, b) => b.lastMessageTime.localeCompare(a.lastMessageTime));
+    }
+    return sorted;
+  }, [inbox, inboxFilter, inboxReceiverFilter, inboxSearch, inboxSortBy]);
+
+  const handleExportInboxCsv = () => {
+    if (filteredInbox.length === 0) {
+      onToast('error', 'لا توجد محادثات لتصديرها ضمن الفلتر الحالي.');
+      return;
+    }
+    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""').replace(/\r?\n/g, ' ')}"`;
+    const headers = [
+      'اسم العميل',
+      'رقم العميل',
+      'رقم المستلم',
+      'صاحب الرقم / المندوب',
+      'اسم حساب الواتساب',
+      'الحالة',
+      'عدد غير المقروءة',
+      'آخر رسالة',
+      'وقت آخر رسالة (الرياض)',
+      'الوسوم',
+      'رابط ميشات',
+    ];
+    const rows = filteredInbox.map((c) => [
+      c.name,
+      `+${c.phone}`,
+      c.receiverDisplayPhone,
+      c.receiverIsRepMatched ? `المندوب: ${c.receiverRepName}` : c.receiverOwnerName,
+      c.receiverBusinessName,
+      c.awaitingReply === true ? 'بانتظار الرد' : c.awaitingReply === false ? 'تم الرد' : 'غير مقروءة',
+      c.unseenCount,
+      c.lastMessage?.text || '',
+      c.lastMessageTimeRiyadh || c.lastMessageTime,
+      c.labels.join(' | '),
+      c.meachatUrl,
+    ]);
+    const csv = '\uFEFF' + [headers.map(esc).join(','), ...rows.map((r) => r.map(esc).join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `silvsquare-meachat-unread-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    onToast('success', `تم تصدير ${filteredInbox.length} محادثة إلى ملف CSV ✅`);
+  };
+
+  const handleDownloadImportTemplate = () => {
+    const csv = '\uFEFFالاسم,الجوال\nمقهى مثال,0501234567\nمحمصة مثال,966551234567\n';
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'meachat-import-template.csv';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const openImportModal = () => {
+    setImportReceiverId(
+      inboxReceiverFilter !== 'all'
+        ? inboxReceiverFilter
+        : inbox?.receivers?.[0]?.phoneNumberId || ''
+    );
+    setImportLabels('');
+    setImportCsvText('');
+    setImportSummary('');
+    setImportModalOpen(true);
+  };
+
+  const parseCsvContacts = (rawText: string): Array<{ name: string; phone: string }> => {
+    const lines = rawText
+      .replace(/^\uFEFF/, '')
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    const out: Array<{ name: string; phone: string }> = [];
+    for (let i = 0; i < lines.length; i++) {
+      const cols = lines[i]
+        .split(/[,;\t]/)
+        .map((c) => c.replace(/^"|"$/g, '').trim());
+      if (cols.length === 0) continue;
+      if (i === 0 && /name|phone|mobile|الاسم|الجوال|الرقم/i.test(lines[i])) continue;
+      let name = '';
+      let phone = '';
+      if (cols.length === 1) {
+        phone = cols[0];
+        name = cols[0];
+      } else {
+        const digits0 = cols[0].replace(/\D/g, '');
+        const digits1 = cols[1].replace(/\D/g, '');
+        if (digits1.length >= 9) {
+          name = cols[0] || cols[1];
+          phone = cols[1];
+        } else if (digits0.length >= 9) {
+          phone = cols[0];
+          name = cols[1] || cols[0];
+        } else {
+          continue;
+        }
+      }
+      if (phone.replace(/\D/g, '').length >= 9) {
+        out.push({ name: name || phone, phone });
+      }
+    }
+    return out;
+  };
+
+  const handleImportFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const text = await file.text();
+    setImportCsvText(text);
+    e.target.value = '';
+  };
+
+  const handleRunCsvImport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const contacts = parseCsvContacts(importCsvText);
+    if (contacts.length === 0) {
+      onToast('error', 'لم يتم العثور على أرقام جوال صالحة. استخدم صيغة: الاسم,الجوال');
+      return;
+    }
+    if (!importReceiverId) {
+      onToast('error', 'اختر رقم المستلم أولاً.');
+      return;
+    }
+    setImportRunning(true);
+    setImportSummary('');
+    try {
+      const labels = importLabels
+        .split(/[,،]/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+      let totalCreated = 0;
+      let totalExisting = 0;
+      let totalFailed = 0;
+      for (let i = 0; i < contacts.length; i += 15) {
+        const chunk = contacts.slice(i, i + 15);
+        const res = await adminFetch<{
+          ok: boolean;
+          created?: number;
+          existing?: number;
+          failed?: number;
+        }>('/api/admin/meachat-inbox', {
+          method: 'POST',
+          body: JSON.stringify({
+            action: 'import_csv',
+            phoneNumberId: importReceiverId,
+            labels,
+            contacts: chunk,
+          }),
+        });
+        totalCreated += res.created || 0;
+        totalExisting += res.existing || 0;
+        totalFailed += res.failed || 0;
+      }
+      const msg = `تم استيراد ${contacts.length} جهة اتصال إلى ميشات (جديد: ${totalCreated} • موجود مسبقاً: ${totalExisting}${totalFailed ? ` • فشل: ${totalFailed}` : ''}) ✅`;
+      setImportSummary(msg);
+      onToast('success', msg);
+      void loadInbox();
+    } catch (err) {
+      onToast('error', err instanceof Error ? err.message : 'تعذّر استيراد جهات الاتصال.');
+    } finally {
+      setImportRunning(false);
+    }
+  };
 
   const summary = data?.summary;
   const inboxSummary = inbox?.summary;
@@ -1706,66 +1938,174 @@ export function MarketingHub({
       {subTab === 'inbox' && (
         <div className="space-y-4">
           {/* Inbox Filter & Action Bar */}
-          <div className="bg-white rounded-xl border border-[#E3E8EE] p-3.5 flex flex-wrap items-center justify-between gap-2.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center gap-1 p-1 rounded-lg bg-[#F7F9FC] border border-[#E3E8EE]">
-                {[
-                  { id: 'all' as const, label: `📩 كل غير المقروءة (${inboxSummary?.unreadChats ?? 0})` },
-                  { id: 'awaiting' as const, label: `🔥 بانتظار الرد (${inboxSummary?.awaitingReplyCount ?? 0})` },
-                  { id: 'today' as const, label: `📅 اليوم (${inboxSummary?.activeTodayUnread ?? 0})` },
-                ].map((f) => (
+          <div className="bg-white rounded-xl border border-[#E3E8EE] p-3.5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#F7F9FC] border border-[#E3E8EE]">
+                  {[
+                    { id: 'all' as const, label: `📩 العملاء غير المقروءة (${inboxSummary?.unreadChats ?? 0})` },
+                    { id: 'awaiting' as const, label: `🔥 بانتظار الرد (${inboxSummary?.awaitingReplyCount ?? 0})` },
+                    { id: 'today' as const, label: `📅 اليوم (${inboxSummary?.activeTodayUnread ?? 0})` },
+                    { id: 'internal' as const, label: `🏢 داخلية - إدارة ومناديب (${inboxSummary?.internalChatsCount ?? 0})` },
+                  ].map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setInboxFilter(f.id)}
+                      className={`px-2.5 py-1.5 rounded-md text-[11px] font-bold transition-colors ${
+                        inboxFilter === f.id
+                          ? f.id === 'internal'
+                            ? 'bg-[#6D28D9] text-white'
+                            : 'bg-[#0A2540] text-white'
+                          : 'text-[#475569] hover:text-[#0A2540]'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="relative min-w-[220px]">
+                  <Search className="w-3.5 h-3.5 text-[#94A3B8] absolute right-2.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={inboxSearch}
+                    onChange={(e) => setInboxSearch(e.target.value)}
+                    placeholder="بحث بالعميل أو المندوب أو رقم المستلم..."
+                    className="w-full rounded-lg border border-[#E3E8EE] bg-[#F7F9FC] pr-8 pl-3 py-1.5 text-xs focus:bg-white focus:outline-none focus:border-[#E86011]"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {/* Sort Selector */}
+                <select
+                  value={inboxSortBy}
+                  onChange={(e) => setInboxSortBy(e.target.value as 'newest' | 'awaiting' | 'unseen')}
+                  className="rounded-lg border border-[#E3E8EE] bg-[#F7F9FC] px-2.5 py-1.5 text-[11px] font-bold text-[#0A2540]"
+                  title="ترتيب المحادثات"
+                >
+                  <option value="newest">الترتيب: الأحدث</option>
+                  <option value="awaiting">الترتيب: بانتظار الرد أولاً</option>
+                  <option value="unseen">الترتيب: الأكثر غير مقروءة</option>
+                </select>
+
+                {/* View Mode Toggle: Cards vs Table */}
+                <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-[#F7F9FC] border border-[#E3E8EE]">
                   <button
-                    key={f.id}
                     type="button"
-                    onClick={() => setInboxFilter(f.id)}
-                    className={`px-2.5 py-1.5 rounded-md text-[11px] font-bold transition-colors ${
-                      inboxFilter === f.id
+                    onClick={() => setInboxViewMode('cards')}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors ${
+                      inboxViewMode === 'cards'
                         ? 'bg-[#0A2540] text-white'
                         : 'text-[#475569] hover:text-[#0A2540]'
                     }`}
+                    title="عرض كروت"
                   >
-                    {f.label}
+                    <LayoutGrid className="w-3.5 h-3.5" />
+                    كروت
                   </button>
-                ))}
-              </div>
+                  <button
+                    type="button"
+                    onClick={() => setInboxViewMode('table')}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors ${
+                      inboxViewMode === 'table'
+                        ? 'bg-[#0A2540] text-white'
+                        : 'text-[#475569] hover:text-[#0A2540]'
+                    }`}
+                    title="عرض جدول"
+                  >
+                    <Table2 className="w-3.5 h-3.5" />
+                    جدول
+                  </button>
+                </div>
 
-              <div className="relative min-w-[200px]">
-                <Search className="w-3.5 h-3.5 text-[#94A3B8] absolute right-2.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={inboxSearch}
-                  onChange={(e) => setInboxSearch(e.target.value)}
-                  placeholder="بحث بالاسم أو الرقم أو نص الرسالة..."
-                  className="w-full rounded-lg border border-[#E3E8EE] bg-[#F7F9FC] pr-8 pl-3 py-1.5 text-xs focus:bg-white focus:outline-none focus:border-[#E86011]"
-                />
+                {/* Export & Import CSV */}
+                <button
+                  type="button"
+                  onClick={handleExportInboxCsv}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#E3E8EE] bg-white hover:bg-[#F7F9FC] text-[11px] font-bold text-[#0A2540]"
+                  title="تصدير المحادثات المعروضة إلى ملف CSV"
+                >
+                  <Download className="w-3.5 h-3.5 text-[#0E9F6E]" />
+                  تصدير CSV
+                </button>
+                <button
+                  type="button"
+                  onClick={openImportModal}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#E3E8EE] bg-white hover:bg-[#F7F9FC] text-[11px] font-bold text-[#0A2540]"
+                  title="استيراد جهات اتصال CSV إلى ميشات"
+                >
+                  <Upload className="w-3.5 h-3.5 text-[#E86011]" />
+                  استيراد CSV
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => void loadInbox()}
+                  disabled={inboxLoading}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#E3E8EE] bg-white hover:bg-[#F7F9FC] text-[11px] font-bold text-[#0A2540]"
+                  title="تحديث من ميشات"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${inboxLoading ? 'animate-spin' : ''}`} />
+                  تحديث
+                </button>
+                <a
+                  href="https://app.meachat.com/all/livechat?from_media=whatsapp"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#0A2540] hover:bg-[#173A5E] text-white text-[11px] font-bold"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  ميشات
+                </a>
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
-              {inbox?.syncedAt && (
-                <span className="text-[11px] text-[#697386] hidden sm:inline">
-                  آخر تحديث: <span dir="ltr" className="font-mono">{inbox.syncedAt}</span>
-                </span>
-              )}
-              <button
-                type="button"
-                onClick={() => void loadInbox()}
-                disabled={inboxLoading}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E3E8EE] bg-white hover:bg-[#F7F9FC] text-xs font-bold text-[#0A2540]"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${inboxLoading ? 'animate-spin' : ''}`} />
-                تحديث من ميشات
-              </button>
-              <a
-                href="https://app.meachat.com/all/livechat?from_media=whatsapp"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0A2540] hover:bg-[#173A5E] text-white text-xs font-bold"
-              >
-                <ExternalLink className="w-3.5 h-3.5" />
-                فتح صندوق الوارد
-              </a>
-            </div>
+            {/* Receiver Numbers / Sales Reps Filter Pills */}
+            {inbox?.receivers && inbox.receivers.length > 0 && (
+              <div className="pt-2.5 border-t border-[#F1F5F9] flex flex-wrap items-center gap-2">
+                <span className="text-[11px] font-bold text-[#596780]">فلتر حسب رقم المستلم / المندوب:</span>
+                <button
+                  type="button"
+                  onClick={() => setInboxReceiverFilter('all')}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors ${
+                    inboxReceiverFilter === 'all'
+                      ? 'bg-[#0A2540] text-white border-[#0A2540]'
+                      : 'bg-[#F7F9FC] text-[#475569] border-[#E3E8EE] hover:border-[#CBD5E1]'
+                  }`}
+                >
+                  جميع الأرقام ({inboxSummary?.unreadChats ?? 0})
+                </button>
+                {inbox.receivers.map((rec) => {
+                  const active = inboxReceiverFilter === rec.phoneNumberId;
+                  return (
+                    <button
+                      key={rec.phoneNumberId}
+                      type="button"
+                      onClick={() => setInboxReceiverFilter(rec.phoneNumberId)}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors ${
+                        active
+                          ? 'bg-[#E86011] text-white border-[#E86011]'
+                          : 'bg-white text-[#0A2540] border-[#E3E8EE] hover:border-[#E86011]/50'
+                      }`}
+                    >
+                      <span>{rec.isRepMatched ? `👤 ${rec.repName}` : `🏢 ${rec.ownerName}`}</span>
+                      <span dir="ltr" className={`font-mono text-[10px] ${active ? 'text-white/90' : 'text-[#596780]'}`}>
+                        {rec.displayPhone}
+                      </span>
+                      <span
+                        className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${
+                          active ? 'bg-white/20 text-white' : 'bg-[#FFF3EB] text-[#E86011]'
+                        }`}
+                      >
+                        {rec.unreadChats}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {/* Info banner when error or loading */}
@@ -1801,15 +2141,17 @@ export function MarketingHub({
             </div>
           )}
 
-          {inbox?.ok && filteredInbox.length > 0 && (
+          {inbox?.ok && filteredInbox.length > 0 && inboxViewMode === 'cards' && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
               {filteredInbox.map((chat) => (
                 <div
                   key={chat.subscriberKey}
                   className={`bg-white rounded-xl border p-4 transition-all hover:shadow-sm flex flex-col justify-between gap-3 ${
-                    chat.awaitingReply === true
-                      ? 'border-[#FCA5A5] bg-gradient-to-l from-[#FFFBFB] to-white'
-                      : 'border-[#E3E8EE]'
+                    chat.isInternal
+                      ? 'border-[#DDD6FE] bg-gradient-to-l from-[#FAF5FF] to-white'
+                      : chat.awaitingReply === true
+                        ? 'border-[#FCA5A5] bg-gradient-to-l from-[#FFFBFB] to-white'
+                        : 'border-[#E3E8EE]'
                   }`}
                 >
                   <div className="space-y-2.5">
@@ -1820,7 +2162,11 @@ export function MarketingHub({
                           <h3 className="text-sm font-bold text-[#0A2540] truncate max-w-[230px]" title={chat.name}>
                             {chat.name}
                           </h3>
-                          {chat.awaitingReply === true ? (
+                          {chat.isInternal ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[#C4B5FD] bg-[#F3E8FF] text-[#6D28D9] text-[11px] font-bold whitespace-nowrap">
+                              🏢 داخلية ({chat.internalLabel || 'فريق العمل'}) — غير محسوبة
+                            </span>
+                          ) : chat.awaitingReply === true ? (
                             <StripeBadge tone="danger">🔥 بانتظار الرد</StripeBadge>
                           ) : chat.awaitingReply === false ? (
                             <StripeBadge tone="success">✅ تم الرد</StripeBadge>
@@ -1858,6 +2204,22 @@ export function MarketingHub({
                         </span>
                         <span className="text-[10px] text-[#697386]">غير مقروء</span>
                       </div>
+                    </div>
+
+                    {/* Receiver Number & Rep Owner Strip */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[#F0F7FF] border border-[#DBEAFE] text-[11px]">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-[#1E40AF] font-bold">المستلم:</span>
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-[#BFDBFE] font-extrabold text-[#0A2540]">
+                          {chat.receiverIsRepMatched ? `👤 المندوب: ${chat.receiverRepName}` : `🏢 ${chat.receiverOwnerName}`}
+                        </span>
+                        {chat.receiverBusinessName && chat.receiverBusinessName !== chat.receiverOwnerName && (
+                          <span className="text-[10px] text-[#475569]">({chat.receiverBusinessName})</span>
+                        )}
+                      </div>
+                      <span dir="ltr" className="font-mono font-bold text-[#1D4ED8] text-[11px]">
+                        {chat.receiverDisplayPhone}
+                      </span>
                     </div>
 
                     {/* Last message preview */}
@@ -1939,12 +2301,12 @@ export function MarketingHub({
                     </a>
                     <button
                       type="button"
-                      disabled={markingPhone === chat.phone}
-                      onClick={() => void handleMarkResolved(chat.phone)}
+                      disabled={markingKey === chat.subscriberKey}
+                      onClick={() => void handleMarkResolved(chat)}
                       className="ms-auto inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#E3E8EE] bg-white hover:bg-[#ECFDF5] hover:border-[#A7F3D0] hover:text-[#047857] text-[11px] font-bold text-[#475569]"
                       title="تحديد المحادثة كمحلولة في ميشات"
                     >
-                      {markingPhone === chat.phone ? (
+                      {markingKey === chat.subscriberKey ? (
                         <Loader2 className="w-3 h-3 animate-spin" />
                       ) : (
                         <CheckCheck className="w-3.5 h-3.5" />
@@ -1956,8 +2318,235 @@ export function MarketingHub({
               ))}
             </div>
           )}
+
+          {/* Table View */}
+          {inbox?.ok && filteredInbox.length > 0 && inboxViewMode === 'table' && (
+            <div className="bg-white rounded-xl border border-[#E3E8EE] overflow-hidden shadow-[0_1px_2px_rgba(10,37,64,0.03)]">
+              <div className="overflow-x-auto">
+                <table className="w-full text-right border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-[#F7F9FC] border-b border-[#E3E8EE] text-[11px] text-[#596780] font-bold">
+                      <th className="py-2.5 px-3">العميل والرقم</th>
+                      <th className="py-2.5 px-3">رقم المستلم / صاحب الرقم</th>
+                      <th className="py-2.5 px-3">الحالة</th>
+                      <th className="py-2.5 px-3 text-center">غير مقروء</th>
+                      <th className="py-2.5 px-3">آخر رسالة والوقت</th>
+                      <th className="py-2.5 px-3 text-left">إجراءات</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#F1F5F9]">
+                    {filteredInbox.map((chat) => (
+                      <tr
+                        key={chat.subscriberKey}
+                        className={`hover:bg-[#F8FAFC] transition-colors ${
+                          chat.awaitingReply === true ? 'bg-[#FFFDFC]' : ''
+                        }`}
+                      >
+                        <td className="py-2.5 px-3 align-top">
+                          <div className="font-bold text-[#0A2540] max-w-[200px] truncate" title={chat.name}>
+                            {chat.name}
+                          </div>
+                          <div className="flex items-center gap-1.5 mt-0.5 text-[11px] text-[#596780]">
+                            <span dir="ltr" className="font-mono">
+                              +{chat.phone}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => void handleCopy(chat.phone, `tbl-${chat.phone}`, 'رقم الجوال')}
+                              className="text-[#94A3B8] hover:text-[#0A2540]"
+                              title="نسخ الرقم"
+                            >
+                              {copiedId === `tbl-${chat.phone}` ? (
+                                <Check className="w-3 h-3 text-[#0E9F6E]" />
+                              ) : (
+                                <Copy className="w-3 h-3" />
+                              )}
+                            </button>
+                          </div>
+                        </td>
+
+                        <td className="py-2.5 px-3 align-top">
+                          <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#F0F7FF] border border-[#DBEAFE] text-[11px] font-bold text-[#0A2540]">
+                            {chat.receiverIsRepMatched
+                              ? `👤 المندوب: ${chat.receiverRepName}`
+                              : `🏢 ${chat.receiverOwnerName}`}
+                          </div>
+                          <div dir="ltr" className="font-mono text-[10px] text-[#1D4ED8] mt-0.5 text-right">
+                            {chat.receiverDisplayPhone}
+                          </div>
+                        </td>
+
+                        <td className="py-2.5 px-3 align-top">
+                          <div className="flex flex-col items-start gap-1">
+                            {chat.isInternal ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[#C4B5FD] bg-[#F3E8FF] text-[#6D28D9] text-[10px] font-bold whitespace-nowrap">
+                                🏢 داخلية ({chat.internalLabel}) — غير محسوبة
+                              </span>
+                            ) : chat.awaitingReply === true ? (
+                              <StripeBadge tone="danger">🔥 بانتظار الرد</StripeBadge>
+                            ) : chat.awaitingReply === false ? (
+                              <StripeBadge tone="success">✅ تم الرد</StripeBadge>
+                            ) : (
+                              <StripeBadge tone="warning">📩 غير مقروءة</StripeBadge>
+                            )}
+                            {chat.isToday && <span className="text-[10px] font-bold text-[#E86011]">اليوم</span>}
+                          </div>
+                        </td>
+
+                        <td className="py-2.5 px-3 align-top text-center">
+                          <span className="inline-flex items-center justify-center min-w-[26px] px-2 py-0.5 rounded-full bg-[#DC2626] text-white text-[11px] font-black tabular-nums">
+                            {chat.unseenCount}
+                          </span>
+                        </td>
+
+                        <td className="py-2.5 px-3 align-top max-w-[260px]">
+                          <p className="text-[11px] text-[#334155] line-clamp-2 break-words">
+                            {chat.lastMessage?.text || 'اضغط معاينة لقراءة الرسائل'}
+                          </p>
+                          <div dir="ltr" className="font-mono text-[10px] text-[#697386] mt-0.5 text-right">
+                            {chat.lastMessageTimeRiyadh || chat.lastMessageTime}
+                          </div>
+                        </td>
+
+                        <td className="py-2.5 px-3 align-top">
+                          <div className="flex items-center justify-end gap-1 flex-wrap">
+                            <button
+                              type="button"
+                              onClick={() => void openChatPreview(chat)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#E86011] hover:bg-[#D5520A] text-white text-[11px] font-bold"
+                            >
+                              <MessageCircle className="w-3 h-3" />
+                              معاينة
+                            </button>
+                            <a
+                              href={chat.meachatUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="px-2 py-1 rounded-md border border-[#E3E8EE] bg-white hover:bg-[#F7F9FC] text-[11px] font-bold text-[#0A2540]"
+                            >
+                              ميشات
+                            </a>
+                            <button
+                              type="button"
+                              disabled={markingKey === chat.subscriberKey}
+                              onClick={() => void handleMarkResolved(chat)}
+                              className="px-2 py-1 rounded-md border border-[#E3E8EE] bg-white hover:bg-[#ECFDF5] hover:text-[#047857] text-[11px] font-bold text-[#475569]"
+                              title="تحديد كمحلولة"
+                            >
+                              {markingKey === chat.subscriberKey ? (
+                                <Loader2 className="w-3 h-3 animate-spin" />
+                              ) : (
+                                <CheckCheck className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
         </div>
       )}
+
+      {/* ===================== MODAL: IMPORT CSV CONTACTS TO MEACHAT ===================== */}
+      <StripeModal
+        open={importModalOpen}
+        onClose={() => setImportModalOpen(false)}
+        maxWidthClass="max-w-xl"
+        title="استيراد جهات اتصال CSV إلى ميشات"
+        subtitle="ارفع ملف CSV أو الصق الأرقام (الاسم,الجوال) ليتم إضافتها تلقائياً في ميشات تحت رقم المستلم المختار مع الوسوم."
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setImportModalOpen(false)}
+              className="px-4 py-2 rounded-lg border border-[#E3E8EE] bg-white text-xs font-semibold text-[#475569]"
+            >
+              إغلاق
+            </button>
+            <button
+              type="submit"
+              form="meachat-csv-import-form"
+              disabled={importRunning || !importCsvText.trim()}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#E86011] hover:bg-[#D5520A] disabled:opacity-50 text-white text-xs font-bold"
+            >
+              {importRunning && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              استيراد ورفع لميشات
+            </button>
+          </>
+        }
+      >
+        <form id="meachat-csv-import-form" onSubmit={handleRunCsvImport} className="space-y-4">
+          <div>
+            <label className="block text-xs font-bold text-[#0A2540] mb-1">رقم المستلم / المندوب المستهدف</label>
+            <select
+              value={importReceiverId}
+              onChange={(e) => setImportReceiverId(e.target.value)}
+              className="w-full rounded-lg border border-[#E3E8EE] px-3 py-2 text-xs bg-white"
+              required
+            >
+              {(inbox?.receivers || []).map((rec) => (
+                <option key={rec.phoneNumberId} value={rec.phoneNumberId}>
+                  {rec.isRepMatched ? `👤 المندوب: ${rec.repName}` : `🏢 ${rec.ownerName}`} — {rec.displayPhone} ({rec.businessName})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-[#0A2540] mb-1">
+              وسوم تلقائية (اختياري — مفصولة بفاصلة)
+            </label>
+            <input
+              type="text"
+              value={importLabels}
+              onChange={(e) => setImportLabels(e.target.value)}
+              placeholder="مثال: عملاء-المعرض, حملة-الشتاء"
+              className="w-full rounded-lg border border-[#E3E8EE] px-3 py-2 text-xs"
+            />
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-xs font-bold text-[#0A2540]">ملف CSV أو لصق مباشر (الاسم,الجوال)</label>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleDownloadImportTemplate}
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-[#1D4ED8] hover:underline"
+                >
+                  <Download className="w-3 h-3" />
+                  تحميل قالب CSV
+                </button>
+                <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-[#E3E8EE] bg-[#F7F9FC] hover:bg-white text-[11px] font-bold text-[#0A2540] cursor-pointer">
+                  <Upload className="w-3 h-3 text-[#E86011]" />
+                  اختر ملف CSV
+                  <input type="file" accept=".csv,.txt" onChange={handleImportFileSelect} className="hidden" />
+                </label>
+              </div>
+            </div>
+            <textarea
+              rows={7}
+              value={importCsvText}
+              onChange={(e) => setImportCsvText(e.target.value)}
+              placeholder={'الاسم,الجوال\nمقهى مثال,0501234567\nمحمصة مثال,966551234567'}
+              className="w-full rounded-lg border border-[#E3E8EE] px-3 py-2 text-xs font-mono"
+            />
+            <p className="text-[11px] text-[#596780]">
+              جهات الاتصال الجاهزة للاستيراد: <strong className="text-[#0A2540]">{parseCsvContacts(importCsvText).length}</strong> (يُحوَّل تلقائياً 05xxxxxxxx إلى 9665xxxxxxxx ويُزال التكرار).
+            </p>
+          </div>
+
+          {importSummary && (
+            <div className="rounded-lg bg-[#ECFDF5] border border-[#A7F3D0] p-3 text-xs font-bold text-[#047857]">
+              {importSummary}
+            </div>
+          )}
+        </form>
+      </StripeModal>
 
       {/* ===================== DRAWER: LIVE CHAT PREVIEW & QUICK REPLY ===================== */}
       <StripeDrawer
@@ -1966,12 +2555,23 @@ export function MarketingHub({
         title={activeChat ? activeChat.name : 'معاينة المحادثة'}
         subtitle={
           activeChat
-            ? `+${activeChat.phone} • ${activeChat.unseenCount} رسالة غير مقروءة`
+            ? `العميل: +${activeChat.phone} • المستلم: ${activeChat.receiverIsRepMatched ? `المندوب ${activeChat.receiverRepName}` : activeChat.receiverOwnerName} (${activeChat.receiverDisplayPhone})`
             : undefined
         }
         footer={
           activeChat ? (
             <form onSubmit={handleSendQuickReply} className="w-full space-y-2">
+              <div className="text-[10px] text-[#475569] flex items-center justify-between bg-[#F0F7FF] border border-[#DBEAFE] rounded-lg px-2.5 py-1">
+                <span>
+                  الرد سيُرسل من رقم:{' '}
+                  <strong className="text-[#0A2540]">
+                    {activeChat.receiverIsRepMatched ? `المندوب ${activeChat.receiverRepName}` : activeChat.receiverOwnerName}
+                  </strong>
+                </span>
+                <span dir="ltr" className="font-mono font-bold text-[#1D4ED8]">
+                  {activeChat.receiverDisplayPhone}
+                </span>
+              </div>
               <div className="flex items-center gap-2">
                 <input
                   type="text"
@@ -2001,8 +2601,8 @@ export function MarketingHub({
                 </a>
                 <button
                   type="button"
-                  disabled={markingPhone === activeChat.phone}
-                  onClick={() => void handleMarkResolved(activeChat.phone)}
+                  disabled={markingKey === activeChat.subscriberKey}
+                  onClick={() => void handleMarkResolved(activeChat)}
                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#ECFDF5] border border-[#A7F3D0] text-[#047857] font-bold"
                 >
                   <CheckCheck className="w-3.5 h-3.5" />

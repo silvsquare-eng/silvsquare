@@ -334,6 +334,19 @@ export interface MeachatInboxMessage {
   timeRiyadh: string;
 }
 
+export interface MeachatReceiverAccount {
+  phoneNumberId: string;
+  displayPhone: string;
+  digits: string;
+  businessName: string;
+  repSlug: string;
+  repName: string;
+  ownerName: string;
+  isRepMatched: boolean;
+  unreadChats: number;
+  awaitingReplyCount: number;
+}
+
 export interface MeachatInboxItem {
   subscriberId: number;
   subscriberKey: string;
@@ -343,11 +356,22 @@ export interface MeachatInboxItem {
   lastMessageTime: string;
   lastMessageTimeRiyadh: string;
   isToday: boolean;
+  isInternal?: boolean;
+  internalRole?: 'rep' | 'management' | 'company' | '';
+  internalLabel?: string;
   labels: string[];
   botEnabled: boolean;
   aiEnabled: boolean;
   assignedAgentId: string;
   awaitingReply: boolean | null;
+  receiverPhoneNumberId: string;
+  receiverDisplayPhone: string;
+  receiverDigits: string;
+  receiverBusinessName: string;
+  receiverRepSlug: string;
+  receiverRepName: string;
+  receiverOwnerName: string;
+  receiverIsRepMatched: boolean;
   lastMessage: {
     sender: 'user' | 'bot' | 'agent';
     type: MeachatInboxMessage['type'];
@@ -364,9 +388,12 @@ export interface MeachatInboxResponse {
   configured?: boolean;
   syncedAt?: string;
   message?: string;
+  receivers?: MeachatReceiverAccount[];
   summary?: {
     scannedCount: number;
+    accountsCount?: number;
     unreadChats: number;
+    internalChatsCount?: number;
     totalUnseenMessages: number;
     awaitingReplyCount: number;
     activeTodayUnread: number;
