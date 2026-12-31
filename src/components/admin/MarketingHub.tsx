@@ -106,6 +106,7 @@ const DEFAULT_CHANNEL_LIST = [
   { id: 'tiktok', name: 'تيك توك' },
   { id: 'youtube', name: 'يوتيوب Shorts' },
   { id: 'facebook', name: 'فيسبوك' },
+  { id: 'x', name: 'إكس (تويتر)' },
   { id: 'gbp', name: 'قوقل للأعمال' },
   { id: 'whatsapp', name: 'واتساب / ميشات' },
 ];
